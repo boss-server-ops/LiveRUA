@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "LiveRUA: Towards Real-Time, Physically Interactive Robot-Use Agents"
+message: "If you use LiveRUA, its LIBERO-Live benchmark harness, or its Frozen-ViT streaming monitor recipe in your research, please cite this work."
+type: software
+authors:
+  - family-names: "Zhu"
+    given-names: "Yixiang"
+  - family-names: "Xu"
+    given-names: "Chenxi"
+  - family-names: "Xu"
+    given-names: "Jiangtao"
+  - family-names: "Hu"
+    given-names: "Yusong"
+  - family-names: "Chen"
+    given-names: "Xinyu"
+version: "0.2.6"
+date-released: "2026-12-18"
+license: Apache-2.0
+keywords:
+  - robot-use-agents
+  - embodied-ai
+  - real-time-interaction
+  - interruptible-execution
+  - vision-language-models

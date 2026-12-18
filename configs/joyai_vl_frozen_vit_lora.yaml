@@ -1,0 +1,46 @@
+# LlamaFactory Frozen-ViT LoRA SFT Configuration for LiveRUA Streaming Monitor
+# Preserves JoyAI-VL-Interaction's real-world visual encoder & projector (0.99% trainable params)
+# and disables <think> tokens for ~80-95 ms (>10 Hz) real-time streaming latency.
+
+model_name_or_path: ./models/JoyAI-VL-Interaction
+trust_remote_code: true
+
+stage: sft
+do_train: true
+do_eval: true
+finetuning_type: lora
+lora_rank: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_target: all
+freeze_vision_tower: true
+freeze_multi_modal_projector: true
+
+dataset: liverua_train
+eval_dataset: liverua_val
+dataset_dir: ./data/liverua_sft
+media_dir: ./data/liverua_sft
+template: qwen3_vl_nothink
+cutoff_len: 12288
+overwrite_cache: true
+preprocessing_num_workers: 8
+dataloader_num_workers: 4
+
+output_dir: ./checkpoints/joyai_lora_v25
+logging_steps: 10
+save_strategy: epoch
+eval_strategy: epoch
+plot_loss: false
+overwrite_output_dir: true
+
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 4
+learning_rate: 1.2e-4
+num_train_epochs: 3.0
+lr_scheduler_type: cosine
+warmup_ratio: 0.05
+bf16: true
+tf32: true
+gradient_checkpointing: true
+report_to: none

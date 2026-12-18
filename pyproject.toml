@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "liverua"
+version = "0.2.6"
+description = "Towards Real-Time, Physically Interactive Robot-Use Agents: Continuous Perception, Full-Duplex Interaction, and Interruptible Execution"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Yixiang Zhu" },
+  { name = "Chenxi Xu" },
+  { name = "Jiangtao Xu" },
+  { name = "Yusong Hu" },
+  { name = "Xinyu Chen" },
+]
+keywords = [
+  "robotics",
+  "robot-use-agents",
+  "vision-language-models",
+  "embodied-ai",
+  "real-time-interaction",
+  "interruptible-execution",
+  "libero",
+  "robodojo",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "numpy>=1.24",
+  "Pillow>=10.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.6.0",
+]
+viz = [
+  "matplotlib>=3.8",
+]
+video = [
+  "opencv-python-headless>=4.9",
+]
+
+[project.scripts]
+liverua-libero = "liverua.benches.libero.runner:main"
+liverua-collect = "liverua.benches.libero.collector:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"

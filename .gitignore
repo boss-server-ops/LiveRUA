@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Model checkpoints, datasets, and run outputs
+checkpoints/
+models/
+data/
+runs/
+logs/
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.tar
+*.tar.gz
+*.mp4
+
+# Secrets & local configs
+.env
+.env.*
+*.key
+*.pem
+credentials.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
