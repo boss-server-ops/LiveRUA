@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 authors = [
   { name = "Yixiang Zhu" },
   { name = "Chenxi Xu" },
-  { name = "Jiangtao Xu" },
+  { name = "Jiangtao Xu", email = "xujiangtao2000@163.com" },
   { name = "Yusong Hu" },
   { name = "Xinyu Chen" },
 ]
