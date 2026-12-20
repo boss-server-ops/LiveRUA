@@ -30,7 +30,7 @@ The paper evaluates seven controlled configurations wrapping the exact same unmo
 6. **`LiveRUA (Ours)`** (`mode=exec_aware`, trained LoRA, in `src/liverua`): Full execution-grounded three-way Streaming Monitor + soft-settle harness + Frozen RUA Planner (`17.5%` 9B / `55.0%` 27B / `66.7% ± 15.6%` 27B 3-seed unseen goal-switch; `45.0%` 9B / `62.5%` 27B target shift; `0.0%` FPR across `5,153` steps).
 7. **`Oracle+Sem (Upper Bound)`** (*paper fair upper bound*; `mode=oracle` in `src/liverua` implements simulator-truth timing): Uses simulator ground truth at `0.0%` FPR paired with a structured semantic replanning prompt, providing a clean monotonic upper bound (`22.5%` on 9B, `62.5%` on 27B, `69.6% ± 5.3%` on 27B 3-seed unseen).
 
-> **Code-Scope Transparency**: The core minimal harness in `src/liverua` directly exposes `--observer-mode {none, naive_joyai, exec_aware, binary_stop, binary_stop_fwd, oracle}`. Additional paper-only baselines (`Decoupled VCD`, `Oracle+Sem` semantic prompt injection, multi-rate `1/2/4 Hz` training subsampling, and the RoboDojo `12 cm` physical shift runner) are documented in the paper and [EXPERIMENT_AUDIT.md](EXPERIMENT_AUDIT.md).
+> **Code-Scope Transparency**: `src/liverua` directly implements all 8 `--observer-mode` choices (`none`, `naive_joyai`, `exec_aware`, `binary_stop`, `binary_stop_fwd`, `decoupled_vcd`, `oracle`, `oracle_sem`), multi-rate `--hz` / `--hz-choices` collection (`collector.py`), and the RoboDojo `12 cm` physical shift evaluator (`benches/robodojo/eval_shift.py`). Closed-loop LIBERO execution depends on the upstream `rua_harness` package.
 
 ---
 

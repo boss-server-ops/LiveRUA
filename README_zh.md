@@ -12,7 +12,7 @@
 [![Hugging Face Weights](https://img.shields.io/badge/HF-LoRA%20Checkpoint-ffcc00.svg?logo=huggingface)](https://huggingface.co/heart666888/LiveRUA-JoyAI-VL-8B-LoRA)
 [![Code Style: Ruff](https://img.shields.io/badge/Code%20Style-Ruff-d7ff64.svg)](pyproject.toml)
 
-[**系统架构 (EN)**](docs/ARCHITECTURE.md) · [**训练配方 (EN)**](docs/TRAINING.md) · [**LIBERO-Live 与 RoboDojo 基准 (EN)**](docs/BENCHMARK.md) · [**实验核查报告 (EN)**](docs/EXPERIMENT_AUDIT.md) · [**真机适配指南 (EN)**](docs/REAL_ROBOT_GUIDE.md)
+[**系统架构 (EN)**](docs/ARCHITECTURE.md) · [**训练配方 (EN)**](docs/TRAINING.md) · [**LIBERO-Live 与 RoboDojo 基准 (EN)**](docs/BENCHMARK.md) · [**复现说明与局限性 (EN)**](docs/REPRODUCIBILITY.md) · [**真机适配指南 (EN)**](docs/REAL_ROBOT_GUIDE.md)
 
 </div>
 
@@ -43,8 +43,8 @@
 2. **首 Token 软着陆制动与状态保留回退**：
    - **运动执行期（`StreamingEarlyPreemptObserver` + `install_interruptible_arm`）**：通过 Server-Sent Events（SSE）逐 Token 流式监听流式监控器，一旦捕获**首个非否定抢占 Token** 立即下发保夹持力的速度阻尼软保持（在**实体 6 自由度桌面机械臂上模型首 Token 触发延迟仅需 `156.8 ms`，TTFT `132 ms`**，立即启动软保持制动；仿真中将制动后臂体稳定性从 `0.0%` 提升至 `85.7%`），同时异步完成语音与 `<guidance>` 解码，随后抛出 `CallFailed("Preempted", ...)` 优雅回退失效语句并保留已定义变量。
    - **可选解码期流式取消代理（`InterruptiblePlannerProxy`）**：独立、经单元测试验证的本地 OpenAI 兼容流式代理（`src/liverua/planner_proxy.py`），可在规划器生成代码半途毫秒级断开 stale 请求（`< 1 ms` socket teardown）并带上最新语义引导重采样（作为可选库组件提供，未在论文汇报的 LIBERO-Live / RoboDojo / 真机评测闭环中默认启用）。
-3. **在公平单调上界下结构化语义引导显著优于二值急停**：在全部 40 个 LIBERO-Live 任务上搭配原生未改动的 `Fast-RUA-27B-RL`，LiveRUA 在 3D 验证目标切换上达到 **`55.0%`**，较透传原始人类转写文本的 `Binary-Stop+Fwd`（`37.5%`，且在闲聊场景中仍有 `9.0%` 逐监控步误停且零回复）高出 **`+17.5` 个百分点**，并清晰受限于语义真值上界 `Oracle+Sem`（**`62.5%`**）。在目标突移任务上，LiveRUA 达到 **`62.5%`**（超越 Turn-Based 27B `+22.5` pts，McNemar $p=0.035$），而解耦视觉变化检测 `Decoupled VCD` 漏检全部视觉位移（`0.0%` 召回）。
-4. **多频率解耦训练与跨本体零样本迁移**：多频率（`1/2/4 Hz`）训练彻底消除 `4 Hz` 误停（`0 / 396 = 0.00%` FPR，`4 Hz` 目标位移成功率提升 `3.0×`）。在零目标域训练下，同一冻结监控器零样本迁移至**全部 `42/42` 个光追双臂 RoboDojo 任务**（`0.70%` 闭环误停率；`12 cm` 物理目标位移 **`12/12 = 100.0%` 召回且 `0.00%` 误停**），并直接零样本部署到实体 **6-DoF 桌面机械臂**（`156.8 ms` 搬运途中首 Token 触发软保持，**`0/211 = 0.00%`** 洁净误停）。
+3. **结构化语义引导显著优于二值急停**：在全部 40 个 LIBERO-Live 任务上搭配原生未改动的 `Fast-RUA-27B-RL`，LiveRUA 在 3D 验证目标切换上达到 **`55.0%`**，较透传原始人类转写文本的 `Binary-Stop+Fwd`（`37.5%`，且在闲聊场景中仍有 `9.0%` 逐监控步误停且零回复）高出 **`+17.5` 个百分点**，语义真值参考上界 `Oracle+Sem` 为 **`62.5%`**（注：单种子 `N=40` 存在 `±2–5%` 规划器采样波动，详见 [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md)）。在目标突移任务上，LiveRUA 达到 **`62.5%`**（超越 Turn-Based 27B `+22.5` pts，McNemar $p=0.035$），而解耦视觉变化检测 `Decoupled VCD` 漏检全部视觉位移（`0.0%` 召回）。
+4. **多频率解耦训练与跨本体零样本迁移**：多频率（`1/2/4 Hz`）训练彻底消除 `4 Hz` 误停（`0 / 396 = 0.00%` FPR，`4 Hz` 目标位移成功率提升 `3.0×`）。在零目标域训练下，同一冻结监控器零样本迁移至**全部 `42/42` 个光追双臂 RoboDojo 任务**（`0.70%` 闭环误停率；`12 cm` 物理目标位移 **`12/12 = 100.0%` 召回且 `0.00%` 误停**），并直接零样本部署到实体 **6-DoF 桌面机械臂**（`156.8 ms` 搬运途中流式早停触发软保持，**`0/211 = 0.00%`** 洁净误停）。
 
 ---
 
@@ -163,7 +163,7 @@
 | **6-DoF 桌面臂 — 试验 4 (Preempt)** | 空中急停 + 搬运闲聊 | 空中中止 A，持物聊天，放置 B | **`0.00%` (`0/44`)** | `144.1 ms` / `1.15 s` 重规划 |
 | **6-DoF 桌面臂 — 首 Token 搬运停机** | 持物飞行时叫停（脚本红车试验） | 启动保夹持软保持、安全归还、重新执行 | **`0.00%` (`0/43`)** | **`156.8 ms` 触发（TTFT `132 ms`） / `1.69 s` 重规划** |
 
-> 6-DoF 桌面臂洁净监控步合计 `0/211`（双语影子验证 `0/10` + 闭环试验 1–4 共 `0/158` + 首 Token 搬运停机 `0/43`）；试验 2 与试验 4 验证了运动中中文闲聊回复（`286–288 ms`）。`156.8 ms` 为流式监控器输出首个抢占 Token 并启动保夹持软保持的触发延迟（TTFT `132 ms`）。
+> 6-DoF 桌面臂洁净监控步合计 `0/211`（双语影子验证 `0/10` + 闭环试验 1–4 共 `0/158` + 首 Token 搬运停机 `0/43`）；试验 2 与试验 4 验证了运动中中文闲聊回复（`286–288 ms`）。`156.8 ms` 为流式监控器在早停前缀模式下触发保夹持软保持的模型延迟（TTFT `132 ms`）。
 
 ---
 
@@ -217,7 +217,7 @@ LiveRUA/
 │   ├── ARCHITECTURE.md              # 异步三环协议、软着陆制动设计与代码范围说明
 │   ├── TRAINING.md                  # 多阶段数据采集、Frozen-ViT LoRA 与多频率训练配方
 │   ├── BENCHMARK.md                 # LIBERO-Live、Goal-Switch 与 RoboDojo 评测套件及基线范围
-│   ├── EXPERIMENT_AUDIT.md          # 领域主席级严格自查、五项消融与诚实局限性披露
+│   ├── REPRODUCIBILITY.md          # 数据划分、口径说明、采样方差与已知局限性
 │   └── REAL_ROBOT_GUIDE.md          # 硬件无关的 6-DoF 真机适配指南
 ├── src/liverua/
 │   ├── observer.py                  # LiveObserver 与 StreamingEarlyPreemptObserver（<200 ms SSE 触发）
@@ -236,13 +236,13 @@ LiveRUA/
 > - **预训练权重**：LoRA 权重已发布于 [heart666888/LiveRUA-JoyAI-VL-8B-LoRA](https://huggingface.co/heart666888/LiveRUA-JoyAI-VL-8B-LoRA)（约 `333 MB`）；基座模型（`jdopensource/JoyAI-VL-Interaction`、`Fast-RUA-9B-SFT`、`Fast-RUA-27B-RL`）均已在各自上游开源。
 > - **`InterruptiblePlannerProxy`（`src/liverua/planner_proxy.py`）**：作为独立、经单元测试验证的可选 OpenAI 兼容解码期取消代理提供，**未**在论文汇报的 LIBERO-Live、RoboDojo 或真机评测闭环中启用。
 > - **硬件无关的通用真机适配层（`src/liverua/real_robot/arm_adapter.py`）**：提供完整的非阻塞后台线程异步控制与监控适配接口（`ArmInterruptibleController` + `RobotHardwareInterface`）以及配套 vLLM 服务脚本（`configs/serve_joyai_real_robot.sh`），便于外部用户直接对接任意 6-DoF 机械臂 SDK，不包含实验室特定任务脚本或专有硬件驱动。
-> - **核心套件与扩展论文基线**：`src/liverua` 核心运行器直接提供 `--observer-mode {none, naive_joyai, exec_aware, binary_stop, binary_stop_fwd, oracle}`；扩展论文基线（`Decoupled VCD`、`Oracle+Sem` 语义提示注入、多频率 `1/2/4 Hz` 采样训练及 RoboDojo `12 cm` 位移评测）详见论文、[docs/BENCHMARK.md](docs/BENCHMARK.md) 与 [docs/EXPERIMENT_AUDIT.md](docs/EXPERIMENT_AUDIT.md)。
+> - **完整基线与外部依赖说明**：`src/liverua` 已直接实现全部 8 种 `--observer-mode`（`none`、`naive_joyai`、`exec_aware`、`binary_stop`、`binary_stop_fwd`、`decoupled_vcd`、`oracle`、`oracle_sem`）、多频率 `--hz` / `--hz-choices` 采集（`collector.py`）、RoboDojo `12 cm` 位移评测（`benches/robodojo/eval_shift.py`）以及基于 `piper_sdk` 的 `PiperHardwareInterface`（`real_robot/arm_adapter.py`）。LIBERO 闭环评测需额外安装上游 Fast-RUA 的 `rua_harness` 包。
 
 ---
 
 ## 诚实局限性与实验审计
 
-我们在 [docs/EXPERIMENT_AUDIT.md](docs/EXPERIMENT_AUDIT.md) 中维护了完整严谨的实验自查文档，核心披露以下边界条件：
+我们在 [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) 中记录了数据划分、统计口径、采样方差与已知局限，核心边界如下：
 1. **慢速连续漂移（`0.045–0.08 m/s`）**：在机械臂自身显著运动掩盖下，离散 `384×384` RGB 帧轮询即便经过多频率训练仍仅达到 `12.5%` 与 `0.0%` 召回率；将轻量级点跟踪或光流特征接入流式监控器是直接改进方向。
 2. **多频率增强与慢漂移过采样权衡**：纯 `1/2/4 Hz` 多频率增强可干净消除 `4 Hz` 误停（`0/396 = 0.00%`），但若同时叠加激进的 `2×` 慢漂移过采样，会抬高 RoboDojo 跨域静态误停率（`0.73% → 3.10%`）。
 3. **冻结规划器上限与底层安全护栏**：保持规划器冻结意味着恢复上限受限于规划器自身的空间推理能力，且 `< 200 ms` 真机触发软停仍依赖带速度阻尼与关节限位的底层控制护栏。

@@ -241,3 +241,114 @@ class ArmInterruptibleController:
             planned_steps=planned,
             speaks=int(shared["speaks"]),
         )
+
+
+class PiperHardwareInterface:
+    """Concrete ``RobotHardwareInterface`` for 6-DoF PiPER manipulators via ``piper_sdk``.
+
+    Wraps ``piper_sdk.C_PiperInterface_V2`` over SocketCAN (e.g. ``can0``) with:
+      - Safe Cartesian waypoint streaming (``[x_m, y_m, z_m, rx_deg, ry_deg, rz_deg]`` or
+        ``[x_m, y_m, z_m]`` keeping current wrist orientation), converting meters -> 0.001 mm
+        and degrees -> 0.001 deg per the official ``piper_sdk`` integer wire protocol.
+      - Gripper-locked soft-settle hold (``hold_current_pose``): re-commands the live measured
+        end-effector pose and current gripper opening at ``hold_hz`` so held objects are never
+        dropped when a preemption arrives mid-transport.
+      - Lazy ``piper_sdk`` import (or injectable ``sdk`` mock) so unit tests run without CAN hardware.
+    """
+
+    def __init__(
+        self,
+        can_name: str = "can0",
+        camera_fn: Callable[[], np.ndarray] | None = None,
+        speed_ratio: int = 30,
+        gripper_closed_threshold_m: float = 0.045,
+        hold_hz: float = 20.0,
+        sdk: Any | None = None,
+        auto_enable: bool = True,
+    ):
+        self.can_name = can_name
+        self.camera_fn = camera_fn
+        self.speed_ratio = int(max(1, min(100, speed_ratio)))
+        self.gripper_closed_threshold_m = float(gripper_closed_threshold_m)
+        self.hold_hz = float(hold_hz)
+        self._last_rpy_deg: tuple[float, float, float] = (180.0, 0.0, 180.0)
+
+        if sdk is not None:
+            self.piper = sdk
+        else:
+            try:
+                from piper_sdk import C_PiperInterface_V2
+            except ImportError as exc:
+                raise ImportError(
+                    "piper_sdk is required for PiperHardwareInterface. "
+                    "Install with `pip install piper_sdk` and bring up SocketCAN (e.g. can0)."
+                ) from exc
+            self.piper = C_PiperInterface_V2(can_name)
+            self.piper.ConnectPort()
+            if auto_enable:
+                self.piper.EnableArm(7)
+                self.piper.GripperCtrl(0, 1000, 0x01, 0)
+
+    def _read_end_pose_raw(self) -> tuple[float, float, float, float, float, float]:
+        msg = self.piper.GetArmEndPoseMsgs()
+        ep = getattr(msg, "end_pose", msg)
+        x_m = float(getattr(ep, "X_axis", 0)) / 1e6
+        y_m = float(getattr(ep, "Y_axis", 0)) / 1e6
+        z_m = float(getattr(ep, "Z_axis", 0)) / 1e6
+        rx_deg = float(getattr(ep, "RX_axis", 180000)) / 1e3
+        ry_deg = float(getattr(ep, "RY_axis", 0)) / 1e3
+        rz_deg = float(getattr(ep, "RZ_axis", 180000)) / 1e3
+        self._last_rpy_deg = (rx_deg, ry_deg, rz_deg)
+        return (x_m, y_m, z_m, rx_deg, ry_deg, rz_deg)
+
+    def _read_gripper_m(self) -> float:
+        msg = self.piper.GetArmGripperMsgs()
+        gs = getattr(msg, "gripper_state", msg)
+        return float(getattr(gs, "grippers_angle", 0)) / 1e6
+
+    def get_tcp_pose(self) -> tuple[float, float, float]:
+        x_m, y_m, z_m, _, _, _ = self._read_end_pose_raw()
+        return (x_m, y_m, z_m)
+
+    def is_holding(self) -> bool:
+        width_m = self._read_gripper_m()
+        return 0.002 < width_m < self.gripper_closed_threshold_m
+
+    def get_rgb_frame(self) -> np.ndarray:
+        if self.camera_fn is None:
+            raise RuntimeError(
+                "No camera_fn supplied to PiperHardwareInterface; pass a callable returning an HxWx3 uint8 RGB frame."
+            )
+        return self.camera_fn()
+
+    def send_waypoint(self, waypoint: np.ndarray) -> None:
+        wp = np.asarray(waypoint, dtype=np.float64).reshape(-1)
+        if wp.size < 3:
+            raise ValueError(f"Expected waypoint with >=3 elements (x,y,z[,rx,ry,rz]), got shape {wp.shape}")
+        x_um = int(round(float(wp[0]) * 1e6))
+        y_um = int(round(float(wp[1]) * 1e6))
+        z_um = int(round(float(wp[2]) * 1e6))
+        if wp.size >= 6:
+            rx_mdeg = int(round(float(wp[3]) * 1e3))
+            ry_mdeg = int(round(float(wp[4]) * 1e3))
+            rz_mdeg = int(round(float(wp[5]) * 1e3))
+            self._last_rpy_deg = (float(wp[3]), float(wp[4]), float(wp[5]))
+        else:
+            rx_mdeg = int(round(self._last_rpy_deg[0] * 1e3))
+            ry_mdeg = int(round(self._last_rpy_deg[1] * 1e3))
+            rz_mdeg = int(round(self._last_rpy_deg[2] * 1e3))
+        self.piper.MotionCtrl_2(0x01, 0x00, self.speed_ratio, 0x00)
+        self.piper.EndPoseCtrl(x_um, y_um, z_um, rx_mdeg, ry_mdeg, rz_mdeg)
+
+    def hold_current_pose(self, duration_s: float = 0.2) -> None:
+        """Command a gripper-locked soft-settle pose hold without cutting motor torque."""
+        x_m, y_m, z_m, rx_deg, ry_deg, rz_deg = self._read_end_pose_raw()
+        grip_um = int(round(self._read_gripper_m() * 1e6))
+        hold_wp = np.array([x_m, y_m, z_m, rx_deg, ry_deg, rz_deg], dtype=np.float64)
+        steps = max(1, int(round(max(0.0, float(duration_s)) * self.hold_hz)))
+        dt = 1.0 / self.hold_hz
+        for _ in range(steps):
+            self.send_waypoint(hold_wp)
+            self.piper.GripperCtrl(grip_um, 1000, 0x01, 0)
+            if duration_s > 0:
+                time.sleep(dt)

@@ -216,3 +216,67 @@ def test_update_task_text_refreshes_system_prompt() -> None:
     obs.update_task_text("Pick the red bowl")
     assert "Pick the red bowl" in obs.system_message["content"]
     assert "Pick the green cup" not in obs.system_message["content"]
+
+
+def test_decoupled_vcd_visual_and_speech_routing():
+    import numpy as np
+
+    from liverua.observer import LiveObserver
+
+    obs = LiveObserver(mode="decoupled_vcd", vcd_threshold=0.15)
+    f0 = np.zeros((32, 32, 3), dtype=np.uint8)
+    f1 = np.zeros((32, 32, 3), dtype=np.uint8)
+    f_big = np.full((32, 32, 3), 255, dtype=np.uint8)
+
+    # Identical clean frames -> SILENT
+    assert obs.observe(f0, 0.5, {"op": "goto"}).action == "SILENT"
+    assert obs.observe(f1, 1.0, {"op": "goto"}).action == "SILENT"
+    # Casual chat -> SPEAK without stopping
+    d_chat = obs.observe(f1, 1.5, {"op": "goto"}, utterances=[{"text": "Looks good, keep going!"}])
+    assert d_chat.action == "SPEAK"
+    # Actionable redirect -> PREEMPT
+    d_stop = obs.observe(f1, 2.0, {"op": "goto"}, utterances=[{"text": "Wait, stop and grab the bowl instead."}])
+    assert d_stop.action == "PREEMPT"
+    assert d_stop.reason == "vcd_human_redirect"
+    # Large frame jump -> visual PREEMPT
+    d_vis = obs.observe(f_big, 2.5, {"op": "goto"})
+    assert d_vis.action == "PREEMPT"
+    assert d_vis.reason == "vcd_visual_change"
+
+
+def test_oracle_sem_injects_structured_guidance():
+    import numpy as np
+
+    from liverua.observer import LiveObserver
+
+    obs = LiveObserver(mode="oracle_sem")
+    f = np.zeros((16, 16, 3), dtype=np.uint8)
+    # Clean tick -> SILENT (0% FPR)
+    assert obs.observe(f, 0.5, {"op": "goto"}).action == "SILENT"
+    # Actionable oracle_signal with semantic_guidance -> PREEMPT with structured guidance
+    dec = obs.observe(
+        f,
+        1.0,
+        {"op": "goto"},
+        utterances=[{"text": "Switch to the red mug"}],
+        oracle_signal={"actionable": True, "reason": "goal_switch", "semantic_guidance": "Re-localize red mug and grasp it."},
+    )
+    assert dec.action == "PREEMPT"
+    assert dec.raw_text == "[ORACLE_SEM_PREEMPT]"
+    assert "red mug" in dec.guidance
+
+
+def test_streaming_strict_tag_only_disables_keyword_heuristics():
+    from liverua.observer import StreamingEarlyPreemptObserver
+
+    obs_heur = StreamingEarlyPreemptObserver(mode="exec_aware", strict_tag_only=False)
+    obs_strict = StreamingEarlyPreemptObserver(mode="exec_aware", strict_tag_only=True)
+
+    # Keyword prefix triggers heuristic mode, NOT strict_tag_only mode
+    assert obs_heur._matches_early_trigger("</response> Got it, stopping now.") is True
+    assert obs_strict._matches_early_trigger("</response> Got it, stopping now.") is False
+    assert obs_strict._matches_early_trigger("</response> 好的，立刻停止。") is False
+
+    # Structural tags trigger BOTH modes immediately
+    assert obs_strict._matches_early_trigger("</response> Got it. </delegation>") is True
+    assert obs_strict._matches_early_trigger("</delegation> [PREEMPT:human_redirect]") is True

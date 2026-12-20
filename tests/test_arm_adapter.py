@@ -95,3 +95,62 @@ def test_arm_async_monitor_does_not_block_waypoints(monkeypatch) -> None:
     gaps_ms = [(hw.sent_times[i] - hw.sent_times[i - 1]) * 1000.0 for i in range(1, len(hw.sent_times))]
     # A synchronous 90 ms stall would show a >95 ms gap; async keeps every gap well below 60 ms
     assert max(gaps_ms) < 60.0
+
+
+def test_piper_hardware_interface_with_mock_sdk():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from liverua.observer import LiveObserver
+    from liverua.real_robot import ArmInterruptibleController, PiperHardwareInterface
+
+    class _MockPiperSDK:
+        def __init__(self):
+            self.motion_calls = []
+            self.pose_calls = []
+            self.gripper_calls = []
+
+        def GetArmEndPoseMsgs(self):
+            ep = SimpleNamespace(X_axis=250000, Y_axis=-50000, Z_axis=180000, RX_axis=180000, RY_axis=0, RZ_axis=180000)
+            return SimpleNamespace(end_pose=ep)
+
+        def GetArmGripperMsgs(self):
+            return SimpleNamespace(gripper_state=SimpleNamespace(grippers_angle=25000))
+
+        def MotionCtrl_2(self, *args):
+            self.motion_calls.append(args)
+
+        def EndPoseCtrl(self, *args):
+            self.pose_calls.append(args)
+
+        def GripperCtrl(self, *args):
+            self.gripper_calls.append(args)
+
+    sdk = _MockPiperSDK()
+    hw = PiperHardwareInterface(
+        can_name="can0",
+        camera_fn=lambda: np.zeros((32, 32, 3), dtype=np.uint8),
+        sdk=sdk,
+    )
+    assert hw.get_tcp_pose() == (0.25, -0.05, 0.18)
+    assert hw.is_holding() is True
+
+    hw.send_waypoint(np.array([0.30, 0.10, 0.20]))
+    assert sdk.pose_calls[-1] == (300000, 100000, 200000, 180000, 0, 180000)
+
+    # Gripper-locked hold preserves measured gripper width (25000 um)
+    hw.hold_current_pose(duration_s=0.0)
+    assert sdk.gripper_calls[-1][0] == 25000
+    assert sdk.pose_calls[-1][:3] == (250000, -50000, 180000)
+
+    # Integrates directly with ArmInterruptibleController
+    ctrl = ArmInterruptibleController(
+        hw=hw,
+        observer=LiveObserver(mode="none"),
+        control_hz=200.0,
+        async_monitor=False,
+    )
+    res = ctrl.execute_trajectory([np.array([0.26, -0.05, 0.18]), np.array([0.27, -0.05, 0.18])])
+    assert res.reached is True
+    assert res.preempted is False

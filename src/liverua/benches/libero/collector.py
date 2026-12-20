@@ -643,7 +643,8 @@ def main() -> int:
                     clip_id = f"v25_{args.split}_s{args.shard_id:02d}_{task}_k{k:03d}_{scen}"
                     rec = collect_one_clip_libero(
                         sim, task, ep_seed, scen, clip_id, tar, rng,
-                        monitor_interval=10, apply_dr=(args.split == "train"),
+                        monitor_interval=max(1, int(round(20.0 / float(rng.choice([float(x) for x in args.hz_choices.split(",") if x.strip()]) if args.hz_choices else args.hz)))),
+                        apply_dr=(args.split == "train"),
                     )
                     if rec is not None:
                         fout.write(json.dumps(rec, ensure_ascii=False) + "\n")

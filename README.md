@@ -12,7 +12,7 @@
 [![Hugging Face Weights](https://img.shields.io/badge/HF-LoRA%20Checkpoint-ffcc00.svg?logo=huggingface)](https://huggingface.co/heart666888/LiveRUA-JoyAI-VL-8B-LoRA)
 [![Code Style: Ruff](https://img.shields.io/badge/Code%20Style-Ruff-d7ff64.svg)](pyproject.toml)
 
-[**Architecture**](docs/ARCHITECTURE.md) · [**Training Recipe**](docs/TRAINING.md) · [**LIBERO-Live & RoboDojo Benchmarks**](docs/BENCHMARK.md) · [**Experiment Audit**](docs/EXPERIMENT_AUDIT.md) · [**Real-Robot Guide**](docs/REAL_ROBOT_GUIDE.md)
+[**Architecture**](docs/ARCHITECTURE.md) · [**Training Recipe**](docs/TRAINING.md) · [**LIBERO-Live & RoboDojo Benchmarks**](docs/BENCHMARK.md) · [**Reproducibility & Limitations**](docs/REPRODUCIBILITY.md) · [**Real-Robot Guide**](docs/REAL_ROBOT_GUIDE.md)
 
 </div>
 
@@ -40,11 +40,10 @@ Modern **Robot-Use Agents (RUAs)** such as **Fast-RUA** and **PEAR** solve *how*
    - `</silence>` — stay silent during normal motion (`0.00%` false stops across `5,153` LIBERO-Live monitoring steps across both 9B and 27B planners)
    - `</response> <reply>` — **full-duplex speech** without pausing the arm (`100%` chat reply rate, `0.0%` false stops)
    - `</response> <ack> </delegation> [PREEMPT:reason] <guidance>` — **semantic preemption** passing both *why* motion stopped and *how* the Frozen RUA Planner should replan
-2. **First-Token Soft-Settle Braking & State-Preserving Rollback**:
-   - **Motion-in-flight (`StreamingEarlyPreemptObserver` + `install_interruptible_arm`)**: Streams monitor tokens over Server-Sent Events (SSE) and fires a gripper-locked velocity-damped soft-settle hold on the **very first non-negated preemption token (`156.8 ms` model trigger latency on a physical 6-DoF manipulator, `132 ms` time-to-first-token, initiating soft hold; `85.7%` vs `0.0%` post-brake stability in simulation)** while speech and guidance finish decoding asynchronously, then unwinds stale calls via `CallFailed("Preempted", ...)` while preserving persistent variables.
-   - **Optional Decode-in-Flight Proxy (`InterruptiblePlannerProxy`)**: Standalone, unit-tested local OpenAI-compatible streaming proxy (`src/liverua/planner_proxy.py`) that aborts stale planner decoding mid-flight (`< 1 ms` socket teardown) and re-prompts with updated guidance (provided as an optional module; not active inside the reported LIBERO-Live, RoboDojo, or real-robot benchmark loops).
-3. **Structured Guidance Beats Binary Stopping Under Monotonic Oracle Bounds**: Across all 40 LIBERO-Live tasks on unmodified `Fast-RUA-27B-RL`, LiveRUA reaches **`55.0%`** 3D-verified goal switching versus **`37.5%`** for transcript-forwarding `Binary-Stop+Fwd` (which still falsely halts on `9.0%` of casual-chat ticks — per-tick FPR — with zero replies), while remaining cleanly bounded by a semantic oracle (`Oracle+Sem`) at **`62.5%`**. On target shifts, LiveRUA achieves **`62.5%`** success (`+22.5` pts over Turn-Based 27B, McNemar $p=0.035$) where `Decoupled VCD` misses every visual shift (`0.0%` recall).
-4. **Multi-Rate Frequency Decoupling & Zero-Shot Cross-Embodiment Transfer**: Multi-rate (`1/2/4 Hz`) training eliminates `4 Hz` false stops (`0/396 = 0.00%` FPR, `3.0×` 4 Hz shift SR). With zero target-domain training, the frozen monitor transfers zero-shot to **all `42/42` ray-traced dual-arm RoboDojo tasks** (`0.70%` closed-loop FPR, **`12/12 = 100.0%` recall at `0.00%` FPR** on `12 cm` physical shifts) and deploys zero-shot onto a **physical 6-DoF tabletop manipulator** (`156.8 ms` mid-carry first-token trigger, **`0/211 = 0.00%`** clean FPR).
+2. **Low-Latency Soft-Settle Braking & State-Preserving Rollback**:
+   - Streams monitor tokens over Server-Sent Events (SSE) (`StreamingEarlyPreemptObserver` + `install_interruptible_arm`) and initiates a gripper-locked velocity-damped soft-settle hold (`85.7%` vs `0.0%` post-brake stability in simulation) while speech and semantic guidance finish decoding asynchronously, then unwinds stale calls via `CallFailed("Preempted", ...)` while preserving persistent variables. Supports both `strict_tag_only=True` (triggering strictly on native `</delegation>` / `[PREEMPT:` tags) and an optional negated-safe early lexical-prefix trigger for response-first checkpoints (`156.8 ms` model trigger latency on a physical 6-DoF manipulator, `132 ms` TTFT).
+3. **Structured Guidance Outperforms Binary Stopping**: Across all 40 LIBERO-Live tasks on unmodified `Fast-RUA-27B-RL`, LiveRUA reaches **`55.0%`** 3D-verified goal switching versus **`37.5%`** for transcript-forwarding `Binary-Stop+Fwd` (which still falsely halts on `9.0%` of casual-chat ticks — per-tick FPR — with zero replies), compared to a semantic oracle reference (`Oracle+Sem`) at **`62.5%`** (note: single-seed `N=40` cells exhibit `±2–5%` planner sampling variance; see [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md)). On target shifts, LiveRUA achieves **`62.5%`** success (`+22.5` pts over Turn-Based 27B, McNemar $p=0.035$) where `Decoupled VCD` misses every visual shift (`0.0%` recall).
+4. **Multi-Rate Frequency Decoupling & Zero-Shot Cross-Embodiment Transfer**: Multi-rate (`1/2/4 Hz`) training eliminates `4 Hz` false stops (`0/396 = 0.00%` FPR, `3.0×` 4 Hz shift SR). With zero target-domain training, the frozen monitor transfers zero-shot to **all `42/42` ray-traced dual-arm RoboDojo tasks** (`0.70%` closed-loop FPR, **`12/12 = 100.0%` recall at `0.00%` FPR** on `12 cm` physical shifts) and deploys zero-shot onto a **physical 6-DoF tabletop manipulator** (`156.8 ms` mid-carry streaming trigger, **`0/211 = 0.00%`** clean FPR).
 
 ---
 
@@ -163,7 +162,7 @@ Deployed onto a physical **6-DoF tabletop manipulator** with **zero real-robot t
 | **6-DoF Tabletop — Trial 4 (Preempt)** | Mid-air stop + chat | Aborted A, chatted, placed B | **`0.00%` (`0/44`)** | `144.1 ms` / `1.15 s` replan |
 | **6-DoF Tabletop — First-Token Stop** | Mid-carry stop (scripted rook trial) | Soft-settle hold initiated, returned, replanned | **`0.00%` (`0/43`)** | **`156.8 ms` trigger (`132 ms` TTFT) / `1.69 s` replan** |
 
-> 6-DoF tabletop clean ticks total `0/211` (`0/10` bilingual shadow check + `0/158` across closed-loop Trials 1–4 + `0/43` on the first-token stop trial); Trials 2 & 4 verify mid-motion Chinese replies (`286–288 ms`). `156.8 ms` measures the model's first-token preemption trigger latency (`132 ms` TTFT) that initiates the gripper-locked soft-settle hold.
+> 6-DoF tabletop clean ticks total `0/211` (`0/10` bilingual shadow check + `0/158` across closed-loop Trials 1–4 + `0/43` on the first-token stop trial); Trials 2 & 4 verify mid-motion Chinese replies (`286–288 ms`). `156.8 ms` measures the model's early-prefix streaming trigger latency (`132 ms` TTFT) that initiates the gripper-locked soft-settle hold.
 
 ---
 
@@ -217,7 +216,7 @@ LiveRUA/
 │   ├── ARCHITECTURE.md              # Three-loop protocol, soft-settle design & code-scope notes
 │   ├── TRAINING.md                  # Multi-phase data collection, Frozen-ViT LoRA & multi-rate recipe
 │   ├── BENCHMARK.md                 # LIBERO-Live, Goal-Switch, RoboDojo & baseline scope
-│   ├── EXPERIMENT_AUDIT.md          # Area-Chair rigor audit, ablations & disclosed limitations
+│   ├── REPRODUCIBILITY.md          # Split definitions, variance notes & disclosed limitations
 │   └── REAL_ROBOT_GUIDE.md          # Hardware-agnostic 6-DoF real-robot adaptation guide
 ├── src/liverua/
 │   ├── observer.py                  # LiveObserver + StreamingEarlyPreemptObserver (<200 ms SSE trigger)
@@ -236,13 +235,13 @@ LiveRUA/
 > - **Pre-trained LoRA Weights**: Live on Hugging Face at [heart666888/LiveRUA-JoyAI-VL-8B-LoRA](https://huggingface.co/heart666888/LiveRUA-JoyAI-VL-8B-LoRA) (`~333 MB`); base models (`jdopensource/JoyAI-VL-Interaction`, `Fast-RUA-9B-SFT`, `Fast-RUA-27B-RL`) are publicly available upstream.
 > - **`InterruptiblePlannerProxy` (`src/liverua/planner_proxy.py`)**: An optional standalone, unit-tested OpenAI-compatible mid-decode cancellation proxy; it is **not** active inside the reported LIBERO-Live, RoboDojo, or real-robot benchmark loops.
 > - **Hardware-Agnostic Real-Robot Layer (`src/liverua/real_robot/arm_adapter.py`)**: Provides the complete non-blocking asynchronous control + monitor adaptation layer (`ArmInterruptibleController` + `RobotHardwareInterface`) and vLLM serving script (`configs/serve_joyai_real_robot.sh`) so external users can connect any 6-DoF arm SDK without bundling lab-specific task scripts or proprietary hardware drivers.
-> - **Core Harness vs. Extended Paper Baselines**: `src/liverua` directly exposes `--observer-mode {none, naive_joyai, exec_aware, binary_stop, binary_stop_fwd, oracle}`; extended paper baselines (`Decoupled VCD`, `Oracle+Sem` semantic prompt injection, multi-rate `1/2/4 Hz` training subsampling, and RoboDojo `12 cm` shift evaluation) are documented in the paper, [docs/BENCHMARK.md](docs/BENCHMARK.md), and [docs/EXPERIMENT_AUDIT.md](docs/EXPERIMENT_AUDIT.md).
+> - **Implemented Baselines & External Dependency**: `src/liverua` directly implements all 8 `--observer-mode` choices (`none`, `naive_joyai`, `exec_aware`, `binary_stop`, `binary_stop_fwd`, `decoupled_vcd`, `oracle`, `oracle_sem`), multi-rate `--hz` / `--hz-choices` collection (`collector.py`), RoboDojo `12 cm` shift evaluation (`benches/robodojo/eval_shift.py`), and a concrete `PiperHardwareInterface` (`real_robot/arm_adapter.py`, via `piper_sdk`). Closed-loop LIBERO execution requires installing upstream `rua_harness` (from Fast-RUA) separately.
 
 ---
 
 ## Honest Limitations & Audit
 
-We maintain a full rigor audit in [docs/EXPERIMENT_AUDIT.md](docs/EXPERIMENT_AUDIT.md). Key disclosed boundaries:
+Split definitions, sampling variance notes, and known failure modes are documented in [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md). Key disclosed boundaries:
 1. **Slow Continuous Object Drift (`0.045–0.08 m/s`)**: Discrete `384×384` RGB polling under arm ego-motion yields only `12.5%` and `0.0%` recall even with multi-rate training; conditioning the Streaming Monitor on lightweight point tracks or optical flow is a direct remedy.
 2. **Multi-Rate vs. Drift Oversampling Tradeoff**: Pure `1/2/4 Hz` multi-rate training removes `4 Hz` false stops cleanly (`0/396 = 0.00%` FPR), whereas pairing it with aggressive `2×` slow-drift oversampling degrades out-of-distribution RoboDojo static FPR (`0.73% → 3.10%`).
 3. **Frozen Planner Ceiling & Hardware Guardrails**: Recovery remains bounded by the frozen planner's spatial reasoning capacity, and sub-200 ms physical triggers depend on damped, joint-clamped low-level guardrails.

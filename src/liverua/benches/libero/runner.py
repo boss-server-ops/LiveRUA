@@ -44,7 +44,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--observer-mode",
         default="none",
-        choices=["none", "naive_joyai", "exec_aware", "binary_stop", "binary_stop_fwd", "oracle"],
+        choices=["none", "naive_joyai", "exec_aware", "binary_stop", "binary_stop_fwd", "decoupled_vcd", "oracle", "oracle_sem"],
     )
     p.add_argument("--observer-api-base", default="http://127.0.0.1:7060/v1")
     p.add_argument("--observer-model", default="rtrua_lora_v25")

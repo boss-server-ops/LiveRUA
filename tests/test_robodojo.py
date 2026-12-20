@@ -122,3 +122,23 @@ def test_robodojo_live_hook_soft_preempt_and_metrics(monkeypatch, tmp_path: Path
     assert saved["true_preempts"] == 1
     assert saved["false_preempts"] == 0
     assert saved["interruption_latencies_steps"] == [0]
+
+
+def test_robodojo_eval_shift_episode():
+    import numpy as np
+
+    from liverua.benches.robodojo.eval_shift import eval_shift_episode
+    from liverua.observer import LiveObserver
+
+    obs = LiveObserver(mode="decoupled_vcd", vcd_threshold=0.2)
+    clean_frames = [np.zeros((24, 24, 3), dtype=np.uint8) for _ in range(5)]
+    res_clean = eval_shift_episode(clean_frames, obs, shift_frame_idx=None)
+    assert res_clean["clean_ticks"] == 5
+    assert res_clean["false_preempts"] == 0
+
+    shifted_frames = [np.zeros((24, 24, 3), dtype=np.uint8) for _ in range(3)] + [
+        np.full((24, 24, 3), 255, dtype=np.uint8) for _ in range(3)
+    ]
+    res_shift = eval_shift_episode(shifted_frames, obs, shift_frame_idx=3)
+    assert res_shift["detected"] is True
+    assert res_shift["false_preempts"] == 0

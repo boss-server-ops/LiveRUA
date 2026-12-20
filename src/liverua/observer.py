@@ -1,7 +1,7 @@
 """Streaming Live Observer clients for LiveRUA.
 
-Supports six controlled modes over an identical interface:
-  - ``none``            : turn-based baseline (never interrupts during motion)
+Supports eight controlled modes over an identical interface:
+  - ``none``            : open-loop baseline (never interrupts during motion)
   - ``naive_joyai``     : native JoyAI-VL-Interaction prompt without ``[EXEC_STATE]``
   - ``exec_aware``      : Execution-Aware Streaming Monitor (Ours) with structured
                           ``[EXEC_STATE]`` telemetry and native tri-state output
@@ -11,7 +11,11 @@ Supports six controlled modes over an identical interface:
   - ``binary_stop_fwd`` : binary stopper + raw transcript forwarding ablation (keeps
                           ``[HUMAN]`` input and forwards raw speech on halt, without
                           spoken chat or structured semantic steering guidance)
-  - ``oracle``          : deterministic simulator ground-truth upper bound (0% FPR)
+  - ``decoupled_vcd``   : decoupled pixel frame-difference visual change detector +
+                          lexical speech intent router (zero-VLM baseline, <1 ms)
+  - ``oracle``          : bare simulator ground-truth timing stopper (0% FPR)
+  - ``oracle_sem``      : simulator ground-truth timing + structured semantic guidance
+                          upper bound (0% FPR)
 """
 from __future__ import annotations
 
@@ -63,6 +67,14 @@ PREEMPT_RE = re.compile(
 )
 DELEGATE_RE = re.compile(r"</?delegation\s*>(.*)", re.IGNORECASE | re.DOTALL)
 RESPONSE_RE = re.compile(r"</response\s*>(.*)", re.IGNORECASE | re.DOTALL)
+
+
+_VCD_ACTIONABLE_RE = re.compile(
+    r"(?:\b(?:stop|halt|abort|wait|hold\s+on|switch|instead|change\s+of\s+plan|"
+    r"leave\s+the|grab\s+the|pick\s+the|put\s+it|don't|do\s+not|actually|cancel)\b|"
+    r"(?:鍋渱鍒珅鎹鏀箌涓嶈|绛変竴涓媩涓嶅|鍙栨秷))",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -127,6 +139,7 @@ class LiveObserver:
         task_text: str = "",
         max_history_frames: int = 8,
         timeout_s: float = 15.0,
+        vcd_threshold: float = 0.22,
     ):
         self.mode = mode
         self.api_base = api_base.rstrip("/")
@@ -135,6 +148,8 @@ class LiveObserver:
         self.task_text = task_text
         self.max_history_frames = max_history_frames
         self.timeout_s = timeout_s
+        self.vcd_threshold = float(vcd_threshold)
+        self._vcd_prev_gray: Any = None
 
         self.system_message = self._build_system_message(task_text)
         self.history: list[dict[str, Any]] = []
@@ -271,15 +286,32 @@ class LiveObserver:
             return ObserverDecision(action="SILENT")
 
         t0 = time.perf_counter()
-        if self.mode == "oracle":
+        if self.mode in ("oracle", "oracle_sem"):
             dt_ms = (time.perf_counter() - t0) * 1000.0
             if oracle_signal and oracle_signal.get("actionable"):
+                if self.mode == "oracle_sem":
+                    sem_guid = (
+                        oracle_signal.get("semantic_guidance")
+                        or oracle_signal.get("guidance")
+                        or "Re-perceive scene and replan."
+                    )
+                    if utterances and not oracle_signal.get("semantic_guidance"):
+                        raw_u = " ".join(
+                            str(u.get("text", "")).strip() for u in utterances if u.get("text")
+                        ).strip()
+                        if raw_u:
+                            sem_guid = f"Structured human directive: {raw_u}. Re-localize target and replan."
+                    tag = "[ORACLE_SEM_PREEMPT]"
+                    guid = sem_guid
+                else:
+                    tag = "[ORACLE_PREEMPT]"
+                    guid = oracle_signal.get("guidance", "Re-perceive scene and replan.")
                 return ObserverDecision(
                     action="PREEMPT",
                     reason=oracle_signal.get("reason", "oracle_event"),
                     speech="Interrupting motion due to scene change.",
-                    guidance=oracle_signal.get("guidance", "Re-perceive scene and replan."),
-                    raw_text="[ORACLE_PREEMPT]",
+                    guidance=guid,
+                    raw_text=tag,
                     latency_ms=dt_ms,
                 )
             if utterances:
@@ -290,6 +322,52 @@ class LiveObserver:
                     latency_ms=dt_ms,
                 )
             return ObserverDecision(action="SILENT", raw_text="[ORACLE_SILENT]", latency_ms=dt_ms)
+
+        if self.mode == "decoupled_vcd":
+            import numpy as _np
+
+            arr = _np.asarray(rgb_frame, dtype=_np.float32)
+            if arr.ndim == 3 and arr.shape[-1] >= 3:
+                gray = (0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]) / 255.0
+            else:
+                gray = arr / (255.0 if arr.size and float(arr.max()) > 1.0 else 1.0)
+            mad = 0.0
+            if self._vcd_prev_gray is not None and self._vcd_prev_gray.shape == gray.shape:
+                mad = float(_np.mean(_np.abs(gray - self._vcd_prev_gray)))
+            self._vcd_prev_gray = gray
+            dt_ms = (time.perf_counter() - t0) * 1000.0
+            self.call_latencies_ms.append(dt_ms)
+
+            if utterances:
+                combined = " ".join(
+                    str(u.get("text", "")).strip() for u in utterances if u.get("text")
+                ).strip()
+                if combined and _VCD_ACTIONABLE_RE.search(combined):
+                    return ObserverDecision(
+                        action="PREEMPT",
+                        reason="vcd_human_redirect",
+                        speech="Stopping as requested.",
+                        guidance=f"Human instruction: {combined}",
+                        raw_text="[VCD_SPEECH_PREEMPT]",
+                        latency_ms=dt_ms,
+                    )
+                if combined:
+                    return ObserverDecision(
+                        action="SPEAK",
+                        speech="Got it, continuing current motion.",
+                        raw_text="[VCD_SPEECH_REPLY]",
+                        latency_ms=dt_ms,
+                    )
+            if mad >= self.vcd_threshold:
+                return ObserverDecision(
+                    action="PREEMPT",
+                    reason="vcd_visual_change",
+                    speech="Detected large visual change, stopping.",
+                    guidance=f"Visual frame difference ({mad:.3f}) exceeded threshold ({self.vcd_threshold:.3f}).",
+                    raw_text="[VCD_VISUAL_PREEMPT]",
+                    latency_ms=dt_ms,
+                )
+            return ObserverDecision(action="SILENT", raw_text="[VCD_SILENT]", latency_ms=dt_ms)
 
         self.step_idx += 1
         lines = [f"<{sim_time_s:.1f} seconds>"]
@@ -349,15 +427,21 @@ class LiveObserver:
 
 
 class StreamingEarlyPreemptObserver(LiveObserver):
-    """LiveObserver with SSE token streaming for <200 ms first-token preemption triggers.
+    """LiveObserver with SSE token streaming for low-latency mid-decode preemption triggers.
 
     Instead of waiting ~1.0 s for the full verbal explanation and delegation guidance to finish
     decoding before initiating hardware deceleration, this observer streams tokens over
     OpenAI-compatible Server-Sent Events (``stream=True``) and invokes
-    ``on_early_preempt(early_ms, partial_text)`` the instant the first non-negated preemption
-    token arrives (measured ~156.8 ms model trigger latency on RTX 5090, TTFT ~132 ms,
-    initiating gripper-locked soft-settle hold), while allowing the remaining speech and
-    semantic ``<guidance>`` to finish decoding asynchronously for RUA Planner replanning.
+    ``on_early_preempt(early_ms, partial_text)`` as soon as a trigger matches while allowing
+    the remaining speech and semantic ``<guidance>`` to finish decoding asynchronously.
+
+    Trigger modes:
+      - ``strict_tag_only=True``: triggers strictly on native structural control tags
+        (``</delegation>`` or ``[PREEMPT:``) with zero lexical keyword heuristics.
+      - ``strict_tag_only=False`` (default for response-first checkpoints that emit
+        ``</response> ... </delegation>``): triggers on structural tags *or* a negated-safe
+        early lexical prefix heuristic (e.g., ``"stopping"``, ``"鍋滄"``) to initiate
+        gripper-locked soft-settle hold ~156.8 ms into generation (TTFT ~132 ms).
     """
 
     DEFAULT_EARLY_TRIGGERS = (
@@ -386,10 +470,12 @@ class StreamingEarlyPreemptObserver(LiveObserver):
         on_early_preempt: Any = None,
         early_triggers: tuple[str, ...] | None = None,
         max_tokens: int = 160,
+        strict_tag_only: bool = False,
         **kwargs: Any,
     ):
         super().__init__(*args, **kwargs)
         self.on_early_preempt = on_early_preempt
+        self.strict_tag_only = bool(strict_tag_only)
         self._custom_early_triggers = early_triggers is not None
         self.early_triggers = (
             early_triggers if early_triggers is not None else self.DEFAULT_EARLY_TRIGGERS
@@ -408,6 +494,8 @@ class StreamingEarlyPreemptObserver(LiveObserver):
         # Structural preemption tags always trigger immediately.
         if "</delegation>" in low or "[preempt" in low:
             return True
+        if self.strict_tag_only:
+            return False
         sanitized = self._NEGATED_STOP_RE.sub(" ", cleaned)
         sanitized_low = sanitized.lower()
         if self._custom_early_triggers:
