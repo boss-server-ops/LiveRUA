@@ -63,31 +63,23 @@ All physical 6-DoF tabletop demonstrations below run **1× real-time** with **ze
 
 <table>
   <tr>
-    <td align="center" width="50%">
+    <td align="center" width="33%">
       <img src="assets/demos/demo1_coffee_scoop.gif" alt="Demo 1: Coffee Scooping Mid-Pour Redirect" width="100%"/><br/>
-      <strong>1. Coffee Scooping — Mid-Pour Redirect</strong><br/>
-      <sub>Halts mid-pour in <code>229 ms</code> with <strong>zero spilled beans</strong> and <code>0/34</code> FPR (<code>30/30</code> trials).</sub><br/>
-      <a href="https://github.com/boss-server-ops/LiveRUA/releases/download/v1.0-demos/demo1_coffee_scoop.mp4">▶ Watch / Download Full HD MP4 (8.2 MB)</a>
+      <strong>1. Coffee Scooping</strong><br/>
+      <sub>Mid-pour halt in <code>229 ms</code> with <strong>zero spilled beans</strong> &amp; <code>0/34</code> FPR (<code>30/30</code> trials).</sub><br/>
+      <a href="https://github.com/boss-server-ops/LiveRUA/releases/download/v1.0-demos/demo1_coffee_scoop.mp4">▶ Full HD MP4 (8.1 MB)</a>
     </td>
-    <td align="center" width="50%">
+    <td align="center" width="33%">
       <img src="assets/demos/demo2_xiangqi_rollback.gif" alt="Demo 2: Tabletop Chess Live Voice Stop & Rollback" width="100%"/><br/>
-      <strong>2. Tabletop Chess — Voice Stop &amp; Safe Rollback</strong><br/>
-      <sub>Mid-carry voice stop triggers gripper-locked soft-settle hold, safe return, and two-step capture (<code>30/30</code> no drop).</sub><br/>
-      <a href="https://github.com/boss-server-ops/LiveRUA/releases/download/v1.0-demos/demo2_xiangqi_rollback.mp4">▶ Watch / Download Full HD MP4 with Audio (15 MB)</a>
+      <strong>2. Tabletop Chess Rollback</strong><br/>
+      <sub>Mid-carry voice stop triggers soft-settle hold, safe return &amp; capture (<code>30/30</code> no drop).</sub><br/>
+      <a href="https://github.com/boss-server-ops/LiveRUA/releases/download/v1.0-demos/demo2_xiangqi_rollback.mp4">▶ Full HD MP4 + Audio (14.2 MB)</a>
     </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
+    <td align="center" width="33%">
       <img src="assets/demos/demo3_sort_rule_switch.gif" alt="Demo 3: Block Sorting Mid-Execution Rule Switch" width="100%"/><br/>
-      <strong>3. Block Sorting — Live Shape→Color Rule Switch</strong><br/>
-      <sub>Live mid-execution rule switch &amp; basket recovery completing <code>6/6</code> grasps (<code>30/30</code> trials, <code>0/30</code> false stops).</sub><br/>
-      <a href="https://github.com/boss-server-ops/LiveRUA/releases/download/v1.0-demos/demo3_sort_rule_switch.mp4">▶ Watch / Download Full HD MP4 (12 MB)</a>
-    </td>
-    <td align="center" width="50%">
-      <img src="assets/demos/demo4_first_token_stop.gif" alt="Demo 4: Dual-Camera Instrumented First-Token Stop" width="100%"/><br/>
-      <strong>4. Dual-Camera Instrumented SSE First-Token Stop</strong><br/>
-      <sub><code>132 ms</code> TTFT, <code>156.8 ms</code> first-token soft-settle hold (<code>0/43</code> FPR), and <code>1.69 s</code> rollback &amp; replan.</sub><br/>
-      <a href="https://github.com/boss-server-ops/LiveRUA/releases/download/v1.0-demos/liverua_xiangqi_first_token_stop_v2.mp4">▶ Watch / Download Full HD MP4 (35 MB)</a>
+      <strong>3. Block Sorting Rule Switch</strong><br/>
+      <sub>Live shape→color rule switch &amp; basket recovery, <code>6/6</code> grasps (<code>30/30</code> trials, <code>0/30</code> FP).</sub><br/>
+      <a href="https://github.com/boss-server-ops/LiveRUA/releases/download/v1.0-demos/demo3_sort_rule_switch.mp4">▶ Full HD MP4 (11.3 MB)</a>
     </td>
   </tr>
 </table>
@@ -100,24 +92,21 @@ All physical 6-DoF tabletop demonstrations below run **1× real-time** with **ze
 
 Evaluated on the 186-clip (`1,220`-turn) held-out monitoring benchmark, `64` held-out 24K planner action runs (`<tool_call>` tag & Python AST validity), and `76` unseen-speaker raw 16 kHz `.wav` clips:
 
-| Model / Variant | Monitor Modality | Mon. Acc. | Macro-F1 | Speak F1 | Stop P / R | FPR (False/N) | Lat. p50 | `<tool_call>` / AST |
+| Model / Variant | Setting / Modality | Mon. Acc. | Macro-F1 | Speak F1 | Stop P / R | FPR (False/N) | Lat. p50 | `<tool_call>` / AST |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| *Zero-Shot VLMs & Direct Planner Prompting (No Monitor SFT)* | | | | | | | | |
-| `JoyAI-VL-Interaction` (8B, ZS) | RGB + Text | `90.98%` | `0.5156` | `0.5161` | `100.0 / 3.2%` | **`0.00%` (`0/1,126`)** | `90.2 ms` | `—` |
-| `Qwen2.5-Omni-7B` (ZS) | RGB + Text | `89.75%` | `0.5456` | `0.4848` | `55.0 / 11.7%` | `0.80%` (`9/1,126`) | `134.7 ms` | `—` |
-| `Fast-RUA-27B-RL` (ZS Planner) | RGB + Text | `94.18%` | `0.7607` | `0.7297` | `97.5 / 41.5%` | `0.09%` (`1/1,126`) | `336.5 ms` | Native XML |
-| `Qwen3-VL-32B-Instruct` (4×, ZS) | RGB + Text | `94.92%` | `0.8403` | `0.9538` | `81.5 / 46.8%` | `0.89%` (`10/1,126`) | `246.7 ms*` | `—` |
-| *Jointly Fine-Tuned Unified Single Models & Raw 16 kHz Audio* | | | | | | | | |
-| `Unified-RUA-9B` (Full, Ep 2) | RGB + Text | `96.56%` | `0.8978` | **`1.0000`** | `100.0 / 55.3%` | **`0.00%` (`0/1,126`)** | `170.5 ms` | **`100.0%`** / `98.4%` |
-| `Unified-RUA-27B` (LoRA `r=64`) | RGB + Text | `96.31%` | `0.9044` | **`1.0000`** | `82.7 / 66.0%` | `1.16%` (`13/1,126`) | `332.4 ms` | **`100.0%` / `100.0%`** |
-| `Omni-RUA-7B` (LoRA `r=64`) | RGB + Text | `97.46%` | `0.9197` | `0.9552` | `92.0 / 73.4%` | `0.53%` (`6/1,126`) | `238.1 ms` | `0.0%` / `0.0%` |
-| `Omni-RUA-7B` (Full, Frz. ViT Ep 2) | RGB + Text | **`98.61%`** | **`0.9651`** | **`1.0000`** | `97.5 / 84.0%` | `0.18%` (`2/1,126`) | `137.4 ms` | `96.9%` / `39.1%` |
-| `Omni-RUA-7B` (Full, Unfrz. ViT) | RGB + Text | `98.52%` | `0.9586` | `0.9846` | `95.2 / 85.1%` | `0.36%` (`4/1,126`) | `145.0 ms` | `98.4%` / `59.4%` |
-| **`Omni-RUA-7B-Audio-S2`** | **RGB + Raw 16 kHz** | `98.11%` | `0.9512` | **`1.0000`** | `97.3 / 77.7%` | `0.18%` (`2/1,126`) | `145.9 ms` | `95.8%†` / `39.6%†` |
-| *Decoupled Monitor (Ours, 0.99% Frozen-ViT LoRA, Paired with Frozen Planner)* | | | | | | | | |
-| **`LiveRUA (JoyAI-8B LoRA)`** | **RGB + Text** | `97.70%` | `0.9382` | **`1.0000`** | `98.5 / 71.3%` | `0.09%` (`1/1,126`) | **`87.8 ms`** | **Frozen Planner** |
+| `JoyAI-VL-Interaction` (8B) | Zero-Shot (`RGB + Text`) | `90.98%` | `0.5156` | `0.5161` | `100.0 / 3.2%` | **`0.00%` (`0/1,126`)** | `90.2 ms` | `N/A (no planner)` |
+| `Qwen2.5-Omni-7B` | Zero-Shot (`RGB + Text`) | `89.75%` | `0.5456` | `0.4848` | `55.0 / 11.7%` | `0.80%` (`9/1,126`) | `134.7 ms` | `N/A (no planner)` |
+| `Fast-RUA-27B-RL` | Zero-Shot Planner | `94.18%` | `0.7607` | `0.7297` | `97.5 / 41.5%` | `0.09%` (`1/1,126`) | `336.5 ms` | Native XML |
+| `Qwen3-VL-32B-Instruct` (4×) | Zero-Shot (`RGB + Text`) | `94.92%` | `0.8403` | `0.9538` | `81.5 / 46.8%` | `0.89%` (`10/1,126`) | `246.7 ms*` | `N/A (no planner)` |
+| `Unified-RUA-9B` (Full, Ep 2) | Unified SFT (`RGB + Text`) | `96.56%` | `0.8978` | **`1.0000`** | `100.0 / 55.3%` | **`0.00%` (`0/1,126`)** | `170.5 ms` | **`100.0%`** / `98.4%` |
+| `Unified-RUA-27B` (LoRA `r=64`) | Unified SFT (`RGB + Text`) | `96.31%` | `0.9044` | **`1.0000`** | `82.7 / 66.0%` | `1.16%` (`13/1,126`) | `332.4 ms` | **`100.0%` / `100.0%`** |
+| `Omni-RUA-7B` (LoRA `r=64`) | Unified SFT (`RGB + Text`) | `97.46%` | `0.9197` | `0.9552` | `92.0 / 73.4%` | `0.53%` (`6/1,126`) | `238.1 ms` | `0.0%` / `0.0%` |
+| `Omni-RUA-7B` (Full, Frz. ViT Ep 2) | Unified SFT (`RGB + Text`) | **`98.61%`** | **`0.9651`** | **`1.0000`** | `97.5 / 84.0%` | `0.18%` (`2/1,126`) | `137.4 ms` | `96.9%` / `39.1%` |
+| `Omni-RUA-7B` (Full, Unfrz. ViT) | Unified SFT (`RGB + Text`) | `98.52%` | `0.9586` | `0.9846` | `95.2 / 85.1%` | `0.36%` (`4/1,126`) | `145.0 ms` | `98.4%` / `59.4%` |
+| **`Omni-RUA-7B-Audio-S2`** | **Unified (`RGB + Raw 16 kHz`)** | `98.11%` | `0.9512` | **`1.0000`** | `97.3 / 77.7%` | `0.18%` (`2/1,126`) | `145.9 ms` | `95.8%†` / `39.6%†` |
+| **`LiveRUA (JoyAI-8B, 0.99% LoRA)`** | **Decoupled (`RGB + Text`, Ours)** | `97.70%` | `0.9382` | **`1.0000`** | `98.5 / 71.3%` | `0.09%` (`1/1,126`) | **`87.8 ms`** | **Frozen Planner** |
 
-> `*Qwen3-VL-32B-Instruct` exhibits heavy tail latency (`p90 = 2.48 s`). `†`Measured on `48/64` completed runs; `Omni-RUA-7B-Audio-S2` achieves `98.11%` acc / `0.9512` Macro-F1 / `0.18%` FPR directly from raw 16 kHz `.wav` audio + RGB with **zero external ASR**. Across `132` closed-loop runs on `1× RTX 5090`, unified 7B–9B models held `0/1,109` (`0.00%`) FPR (`135–198 ms`) with `87.5%` shift and `100%` switch recall, but collapsed to `37.5%` static and `0.0%` switch completion without replanning data—whereas decoupled **`LiveRUA`** hits the fastest latency of all 11 models (`87.8 ms`) with **zero planner degradation**.
+> `N/A (no planner)`: standalone zero-shot VLM baselines are not trained to emit RUA action code. `*Qwen3-VL-32B-Instruct` exhibits heavy tail latency (`p90 = 2.48 s`). `†`Measured on `48/64` completed runs; `Omni-RUA-7B-Audio-S2` achieves `98.11%` acc / `0.9512` Macro-F1 / `0.18%` FPR directly from raw 16 kHz `.wav` audio + RGB with **zero external ASR**. Across `132` closed-loop runs on `1× RTX 5090`, unified 7B–9B models held `0/1,109` (`0.00%`) FPR (`135–198 ms`) with `87.5%` shift and `100%` switch recall, but collapsed to `37.5%` static and `0.0%` switch completion without replanning data—whereas decoupled **`LiveRUA`** hits the fastest latency of all 11 models (`87.8 ms`) with **zero planner degradation**.
 
 ---
 
@@ -130,24 +119,29 @@ Evaluated across **all 40 tasks spanning all four LIBERO suites** (`Spatial`, `O
   <sub><em>Figure 3: (a) Zero-retraining 9B→27B scaling across all 40 LIBERO-Live tasks (27B over 3 seeds, N=120), bounded by Oracle+Sem. (b) Monitor latency vs. stop recall across zero-shot VLMs, unified models, raw 16 kHz audio, and decoupled LiveRUA. (c) False-stop reduction from multi-rate training, 2 Hz alignment, and Frozen ViT (<a href="assets/fig2_results_overview.pdf">Vector PDF</a>).</em></sub>
 </p>
 
-| Method (All 40 Tasks, 2 Hz) | Static SR | Target Shift SR (Rec) | Verbal Stop Rec (FPR) | Casual Chat Reply (FPR) | Goal Switch 3D SR (Rec) | Summary FPR (False/Steps) | Lat. |
+#### A. `Fast-RUA-9B-SFT` (1 Seed, `N = 40` / Scenario, All-Interactive FPR)
+
+| Method (`9B-SFT`, 2 Hz) | Static SR | Target Shift SR (Rec) | Verbal Stop Rec (FPR) | Casual Chat Reply (FPR) | Goal Switch 3D SR (Rec) | Interactive FPR (False/Steps) | Lat. |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| *`Fast-RUA-9B-SFT` (1 seed, `N=40` per scenario, all-interactive FPR)* | | | | | | | |
 | `Open-Loop (9B)` | **`80.0%`** | `25.0%` (`0.0%`) | `0.0%` (`0.0%`) | `0.00` (`0.0%`) | `2.5%*` (`0.0%`) | `0.0%` (`0/0`) | `0.0 ms` |
 | `Zero-Shot JoyAI (9B)` | `75.0%` | `22.5%` (`0.0%`) | `0.0%` (`0.0%`) | `1.00` (`0.0%`) | `0.0%` (`15.0%`) | `0.0%` (`0/1,931`) | `90.9 ms` |
 | `Decoupled VCD (9B)` | `72.5%` | `27.5%` (`0.0%`) | `97.5%` (`0.0%`) | `0.98` (`0.0%`) | `15.0%` (`97.5%`) | `0.0%` (`0/1,961`) | `0.8 ms` |
-| `Binary-Stop+Fwd (9B)` | `—` | `30.0%` (`87.5%`) | `87.5%` (`0.0%`) | `0.00` (`8.9%`) | `5.0%` (`100.0%`) | `2.0%` (`39/1,983`) | `113.7 ms` |
+| `Binary-Stop+Fwd (9B)` | `N/A (not run)` | `30.0%` (`87.5%`) | `87.5%` (`0.0%`) | `0.00` (`8.9%`) | `5.0%` (`100.0%`) | `2.0%` (`39/1,983`) | `113.7 ms` |
 | **`LiveRUA (9B, Ours)`** | `77.5%` | **`45.0%`** (**`87.5%`**) | **`100.0%`** (**`0.0%`**) | **`1.00`** (**`0.0%`**) | **`17.5%`** (**`97.5%`**) | **`0.0%` (`0/1,967`)** | `118.6 ms` |
-| *`Oracle+Sem (9B, Upper)`* | *`—`* | *`45.0%` (`100.0%`)* | *`100.0%` (`0.0%`)* | *`1.00` (`0.0%`)* | *`22.5%` (`100.0%`)* | *`0.0%` (GT)* | *`0.0 ms`* |
-| *`Fast-RUA-27B-RL` (3 seeds, `N=120` on Static/Shift/Switch; 1 seed `N=40` on Stop/Chat; zero monitor retraining)* | | | | | | | |
+| *`Oracle+Sem (9B, Upper)`* | *`N/A (no event)`* | *`45.0%` (`100.0%`)* | *`100.0%` (`0.0%`)* | *`1.00` (`0.0%`)* | *`22.5%` (`100.0%`)* | *`0.0%` (GT)* | *`0.0 ms`* |
+
+#### B. `Fast-RUA-27B-RL` Zero-Retrain Scaling (3 Seeds, `N = 120` on Static/Shift/Switch; 1 Seed `N = 40` on Stop/Chat)
+
+| Method (`27B-RL`, 2 Hz) | Static SR | Target Shift SR (Rec) | Verbal Stop Rec (FPR) | Casual Chat Reply (FPR) | Goal Switch 3D SR (Rec) | 3-Seed FPR (False/Steps) | Lat. |
+|---|---:|---:|---:|---:|---:|---:|---:|
 | `Open-Loop (27B)` | `87.5 ± 0.0%` | `35.0 ± 3.5%` (`0.0%`) | `0.0%` (`0.0%`) | `0.00` (`0.0%`) | `2.5 ± 0.0%*` (`0.0%`) | `0.0%` (`0/0`) | `0.0 ms` |
-| `Binary-Stop+Fwd (27B)` | `87.5 ± 2.0%` | `37.5 ± 5.4%` (`90.0%`) | `85.0%` (`0.0%`) | `0.00` (`9.0%†`) | `38.3 ± 3.1%` (`100.0%`) | `0.0%‡` (`0/4,117`) | `—` |
+| `Binary-Stop+Fwd (27B)` | `87.5 ± 2.0%` | `37.5 ± 5.4%` (`90.0%`) | `85.0%` (`0.0%`) | `0.00` (`9.0%†`) | `38.3 ± 3.1%` (`100.0%`) | `0.0%‡` (`0/4,117`) | `N/A (not logged)` |
 | **`LiveRUA (27B, Ours)`** | **`88.3 ± 2.4%`** | **`54.2 ± 6.2%`** (**`90.0%`**) | **`100.0%`** (**`0.0%`**) | **`1.00`** (**`0.0%`**) | **`55.8 ± 3.1%`** (**`100.0%`**) | **`0.0%‡` (`0/4,177`)** | `113.5 ms` |
 | *`Oracle+Sem (27B, Upper)`* | *`87.5 ± 0.0%`* | *`60.0 ± 5.4%` (`100.0%`)* | *`100.0%` (`0.0%`)* | *`1.00` (`0.0%`)* | *`64.2 ± 2.4%` (`100.0%`)* | *`0.0%` (GT)* | *`0.0 ms`* |
 
-> `*`On one long-horizon task, the switched goal overlaps the original target zone so open-loop passes without replanning. `†`1-seed Casual Chat incurs `40/445` (`9.0%`) false stops for `Binary-Stop+Fwd`. `‡`Matched 3-seed FPR across the 360 Static, Shift, and Switch episodes (`0/4,177` for LiveRUA); including 1-seed Stop & Chat yields **`0/5,056` on 27B**, and combining all 680 9B+27B episodes (`240` on 9B with `0/2,855` + `440` on 27B with `0/5,056`) yields **`0 / 7,911 (0.0% FPR)`**. On 9B, LiveRUA (`17.5%` overall, `37.5%` unseen) beats `Stop-Only Oracle` (`5.0%`) by `3.5×`; on 27B, LiveRUA gains `+19.2 pp` on Target Shift ($p=1.9\times 10^{-4}$ vs Open-Loop; `+16.7 pp` vs Binary-Stop+Fwd, $p=8.2\times 10^{-4}$) and `+53.3 pp` on Goal Switch ($p=1.1\times 10^{-19}$ vs Open-Loop; `+17.5 pp` vs Binary-Stop+Fwd, $p=1.9\times 10^{-4}$).
+> `*`On one long-horizon task, the switched goal overlaps the original target zone so open-loop passes without replanning. `N/A (no event)` / `N/A (not run)`: ground-truth `Oracle+Sem` fires zero triggers on unperturbed static rollouts, and 9B `Binary-Stop+Fwd` was evaluated on the 4 interactive tracks; `N/A (not logged)`: 27B `Binary-Stop+Fwd` shares the same 8B LoRA monitor backend (`~113.5 ms`). `†`1-seed Casual Chat incurs `40/445` (`9.0%`) false stops for `Binary-Stop+Fwd`. `‡`Matched 3-seed FPR across the 360 Static, Shift, and Switch episodes (`0/4,177` for LiveRUA); including 1-seed Stop & Chat yields **`0/5,056` on 27B**, and combining all 680 9B+27B episodes (`240` on 9B with `0/2,855` + `440` on 27B with `0/5,056`) yields **`0 / 7,911 (0.0% FPR)`**. On 9B, LiveRUA (`17.5%` overall, `37.5%` unseen) beats `Stop-Only Oracle` (`5.0%`) by `3.5×`; on 27B, LiveRUA gains `+19.2 pp` on Target Shift ($p=1.9\times 10^{-4}$ vs Open-Loop; `+16.7 pp` vs Binary-Stop+Fwd, $p=8.2\times 10^{-4}$) and `+53.3 pp` on Goal Switch ($p=1.1\times 10^{-19}$ vs Open-Loop; `+17.5 pp` vs Binary-Stop+Fwd, $p=1.9\times 10^{-4}$).
 
-#### Strictly Held-Out 8 Unseen Tasks × 3 Seeds (`Fast-RUA-27B-RL`, `N = 24`/method, `0/828` FPR)
+#### C. Strictly Held-Out 8 Unseen Tasks × 3 Seeds (`Fast-RUA-27B-RL`, `N = 24` / Method, `0/828` FPR)
 
 | Method (`27B-RL`, 8 Unseen Tasks × 3 Seeds) | Static SR | Target Shift SR (Rec) | Goal Switch 3D SR (Rec) | Unseen FPR |
 |---|---:|---:|---:|---:|
@@ -160,19 +154,26 @@ Evaluated across **all 40 tasks spanning all four LIBERO suites** (`Spatial`, `O
 
 ### 3. Core Ablations (`8` Unseen Tasks × `5` Seeds = `N = 40` + RoboDojo / `4 Hz`)
 
-| Dimension | Variant | Static SR / FPR | Shift SR | Shift Rec | Shift FPR | Secondary / OOD Outcome |
+#### A. 5-Seed Core Ablations on 8 Unseen LIBERO-Live Tasks (`N = 40` / Cell, `Fast-RUA-9B-SFT`, `2 Hz`)
+
+| Dimension | Variant | Static SR / FPR | Shift SR | Shift Rec | Shift FPR | Secondary Outcome |
 |---|---|---:|---:|---:|---:|---|
-| *5-Seed Core Ablations on 8 Unseen LIBERO-Live Tasks (`N=40` per cell, `9B-SFT`, `2 Hz`)* | | | | | | |
 | Window | `W = 1` | `55.0% / 0.63%` | `20.0%` | `67.5%` | `0.74%` | `19/1,513` FPs (`-20.0 pp` rec $p=0.039$, `-15.0 pp` SR $p=0.031$) |
-| | `W = 4` | `52.5% / 0.00%` | `30.0%` | `90.0%` | `0.00%` | `0/1,548` false stops, `106.2 ms` p50 |
-| | **`W = 8` Soft-Settle (Ours)** | **`60.0% / 0.00%`** | **`35.0%`** | **`87.5%`** | **`0.00%`** | **`0/2,101` FPs; `85.7%` (shift) / `78.1%` (GS) stable (`2.6 mm` drift); `37.5%` GS** |
+| Window | `W = 4` | `52.5% / 0.00%` | `30.0%` | `90.0%` | `0.00%` | `0/1,548` false stops, `106.2 ms` p50 |
+| **Window + Braking** | **`W = 8` Soft-Settle (Ours)** | **`60.0% / 0.00%`** | **`35.0%`** | **`87.5%`** | **`0.00%`** | **`0/2,101` FPs; `85.7%` (shift) / `78.1%` (GS) stable (`2.6 mm` drift); `37.5%` GS** |
 | Telemetry | `w/o [EXEC_STATE]` | `52.5% / 0.00%` | `22.5%` | **`50.0%`** | `0.00%` | **Shift recall drops `-37.5 pp`** (`87.5% → 50.0%`, $p=6.1\times 10^{-5}$) |
-| Braking | `Hard-Stop (0-step)` | `—` | `35.0%` | `90.0%` | `0.00%` | **`0.0%` post-halt stability** (`42.5%` GS, $p=0.727$ vs Ours) |
-| *1-Seed RoboDojo (`N=42`) & 4 Hz Polling (`N=8` Unseen LIBERO) Ablations* | | | | | | |
+| Braking | `Hard-Stop (0-step)` | `N/A (no halt)` | `35.0%` | `90.0%` | `0.00%` | **`0.0%` post-halt stability** (`42.5%` GS, $p=0.727$ vs Ours) |
+
+> `N/A (no halt)`: unperturbed static rollouts trigger zero preemptions (`0.00%` FPR), so braking mode is never invoked during `static` episodes.
+
+#### B. 1-Seed Vision Tower (`RoboDojo N = 42`) & 4 Hz Polling (`Unseen LIBERO N = 8`) Ablations
+
+| Dimension | Variant | Static SR / FPR | Shift SR | Shift Rec | Shift FPR | OOD / 4 Hz Outcome |
+|---|---|---:|---:|---:|---:|---|
 | Vision Tower | **`Frozen ViT` (Ours)** | **`62.5% / 0.00%`** | **`37.5%`** | **`87.5%`** | **`0.00%`** | RoboDojo 42 FPR **`0.73%` (`3/409`)** |
-| | `Unfrozen ViT` | `50.0% / 0.00%` | `25.0%` | `87.5%` | `0.00%` | RoboDojo 42 FPR **`3.95%`** (**`5.4×` higher**) |
+| Vision Tower | `Unfrozen ViT` | `50.0% / 0.00%` | `25.0%` | `87.5%` | `0.00%` | RoboDojo 42 FPR **`3.95%`** (**`5.4×` higher**) |
 | Polling (`@ 4 Hz`) | `Fixed 2 Hz (FIFO / Down.)` | `50.0% / 3.29–5.45%` | `12.5%` | `25.0–62.5%` | `2.79–3.88%` | Total 4 Hz FPR `3.02–4.61%` |
-| | **`Multi-Rate (1/2/4 Hz)`** | **`62.5% / 0.00%`** | **`37.5%`** | **`75.0%`** | **`0.00%`** | Total 4 Hz FPR **`0.00%` (`0/396`)**, **`3.0×` shift SR** |
+| Polling (`@ 4 Hz`) | **`Multi-Rate (1/2/4 Hz)`** | **`62.5% / 0.00%`** | **`37.5%`** | **`75.0%`** | **`0.00%`** | Total 4 Hz FPR **`0.00%` (`0/396`)**, **`3.0×` shift SR** |
 
 ---
 
@@ -212,8 +213,10 @@ Deployed onto a physical **6-DoF tabletop manipulator** at `30 Hz` (`23.6 GB` BF
 |---|---:|---:|---:|
 | **Tabletop Chess** (mid-carry voice stop + rollback) | **`30/30`** | **`30/30`** (no drop) | **`0/30`** |
 | **Coffee Scooping** (mid-pour redirect) | **`30/30`** | **`30/30`** (no spill) | **`0/30`** |
-| **Block Sorting** (mid-execution shape→color rule switch) | **`30/30`** | `—` | **`0/30`** |
+| **Block Sorting** (mid-execution shape→color rule switch) | **`30/30`** | `N/A (empty-arm)` | **`0/30`** |
 | **Overall (90 Trials, Zero Real Training Frames)** | **`90/90 (100%)`** | **`60/60 (100%)`** | **`0/90 (0%)`** |
+
+> `N/A (empty-arm)`: mid-air drop/spill soft-settle check does not apply when the rule switch triggers during empty-arm motion.
 
 #### Instrumented SSE Latency & Per-Tick FPR Breakdown
 
@@ -288,11 +291,11 @@ LiveRUA/
 │   ├── interruptible.py             # 5-step soft-settle InterruptibleArm hook & telemetry
 │   ├── planner_proxy.py             # Optional standalone mid-decode cancel utility (not used in benchmarks)
 │   ├── benches/
-│   │   ├── libero/                  # Closed-loop LIBERO-Live server, runner & multi-rate collector
+│   │   ├── libero/                  # Closed-loop LIBERO-Live server, runner, collector & McNemar stats
 │   │   └── robodojo/                # Offline stream eval, closed-loop Isaac Sim hook & 12 cm shift eval
 │   └── real_robot/
 │       └── arm_adapter.py           # Non-blocking async 6-DoF hardware adaptation layer
-└── tests/                           # Fast CPU pytest suite (31 unit tests)
+└── tests/                           # Fast CPU pytest suite (35 unit tests)
 ```
 
 > **Code-Scope Transparency**:

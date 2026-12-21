@@ -4,7 +4,7 @@ All notable changes to **LiveRUA** are documented here.
 
 ## [0.3.0] - 2026-12-21
 ### Added
-- **Real-Robot 1× Real-Time Demo Showcase (`assets/demos/` & GitHub Release `v1.0-demos`)**: Embedded lightweight auto-playing GIF previews (`demo1_coffee_scoop.gif`, `demo2_xiangqi_rollback.gif`, `demo3_sort_rule_switch.gif`, `demo4_first_token_stop.gif`) and overview cover banner (`overview_cover.jpg`) in `README.md` and `README_zh.md`, paired with full HD `.mp4` downloads on Release `v1.0-demos`.
+- **Real-Robot 1× Real-Time Demo Showcase (`assets/demos/` & GitHub Release `v1.0-demos`)**: Embedded lightweight auto-playing GIF previews (`demo1_coffee_scoop.gif`, `demo2_xiangqi_rollback.gif`, `demo3_sort_rule_switch.gif`) and overview cover banner (`overview_cover.jpg`) in `README.md` and `README_zh.md`, paired with full HD `.mp4` downloads on Release `v1.0-demos`.
 - **Decoupled vs. Unified Monitoring & Native 16 kHz Audio Benchmark (Table 2)**: Added full 11-model comparison across zero-shot VLMs (up to 32B), jointly fine-tuned unified 7B–27B models, raw 16 kHz `Omni-RUA-7B-Audio-S2` (`98.11%` acc, `0.9512` Macro-F1, `0.18%` FPR, `145.9 ms` p50), and decoupled `LiveRUA` (`87.8 ms` p50, `0.9382` Macro-F1, `0.09%` FPR, zero planner degradation).
 - **90-Trial Zero-Shot 6-DoF Real-Robot Evaluation (Table 5)**: Added 30-trial/task results across Tabletop Chess, Coffee Scooping, and Block Sorting (`90/90` interrupt/redirect, `60/60` zero-drop/zero-spill Soft-Settle safety, `0/90` false stops) alongside instrumented SSE traces (`132 ms` TTFT, `156.8 ms` Chess hold, `229 ms` Coffee mid-pour hold).
 
