@@ -24,6 +24,8 @@ Our controlled ablations (5-seed core ablations across `8` unseen LIBERO-Live ta
 
 ## Step 1: Collect Zero-LLM Multi-Phase Streaming Data
 
+Collection defaults to 2 Hz (every 10 control steps). Use `--hz 4` for a fixed rate or `--hz-choices 1,2,4` to sample a rate per clip with the shard's seeded RNG.
+
 ```bash
 # Collect all 4 shards (shard-id 0..3) in parallel across GPUs or sequentially
 for sid in 0 1 2 3; do
