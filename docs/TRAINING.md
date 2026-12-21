@@ -4,21 +4,21 @@
 
 ## Key Design Lessons Learned Empirically
 
-Our controlled ablations uncovered five decisive recipes for achieving **0.0% False Preemption Rate (FPR)** in closed-loop execution while retaining zero-shot cross-simulator and sim-to-real generalization:
+Our controlled ablations (5-seed core ablations across `8` unseen LIBERO-Live tasks, `N=40`/cell, plus 42-task RoboDojo and 4 Hz OOD tests) uncovered five decisive recipes for achieving **`0.0%` False Preemption Rate (FPR)** across `7,911` closed-loop LIBERO-Live ticks while retaining zero-shot cross-simulator and sim-to-real generalization:
 
 1. **Multi-Phase Pick-Lift-Carry-Place Negatives Eliminate Static False Preemptions**:
    - When trained only on single-primitive `holding=False` reaches, closed-loop `static` FPR was **21.4% (6/28)** — 100% of false preempts occurred on the first tick of a new `goto` primitive after an inter-move pause or while the arm carried a grasped object (`holding=True`).
    - Switching to full multi-phase pick-lift-carry-place clips (with real MuJoCo `grip(0.0)`/`grip(1.0)`, `holding=True` carrying trajectories labeled `</silence>`, inter-primitive `wait()` pauses, and `sent` resets) drove closed-loop `static` FPR from **`21.4% → 0.0%`**.
 2. **Execution-State Telemetry (`[EXEC_STATE]`) + 8-Frame Rolling Window (`W=8`)**:
-   - Removing `[EXEC_STATE]` telemetry drops held-out target-shift recall by **`50.0` percentage points** (`87.5% → 37.5%`) because raw RGB ego-motion masks object displacement.
-   - Collapsing `W=8` to `W=1` drops shift recall by `25.0` points (`87.5% → 62.5%`) and introduces false stops on both shifts (`1.90%`) and barge-ins (`2.15%`).
+   - Across `5` seeds (`N=40`), removing `[EXEC_STATE]` telemetry drops held-out target-shift recall by **`37.5` percentage points** (`87.5% → 50.0%`, $p=6.1\times 10^{-5}$) and shift SR to `22.5%` because raw RGB ego-motion masks object displacement.
+   - Collapsing `W=8` to `W=1` cuts shift recall by **`20.0` pp** ($p=0.039$) and shift SR by **`15.0` pp** ($p=0.031$) while introducing **`19/1,513`** false stops vs **`0/2,101`** for `W=8`.
 3. **Disable Thinking Tokens (`qwen3_vl_nothink`)**:
-   - Training with default `qwen3_vl` prepends `<think>\n\n</think>\n\n` before every `</silence>`, adding ~45–55 ms latency per tick. Using `qwen3_vl_nothink` + `chat_template_kwargs: {"enable_thinking": false}` restores native ~85–100 ms streaming speed.
+   - Training with default `qwen3_vl` prepends `<think>\n\n</think>\n\n` before every `</silence>`, raising latency to `~132 ms`. Using `qwen3_vl_nothink` + `chat_template_kwargs: {"enable_thinking": false}` restores native **`87.8 ms`** offline median latency (`85–100 ms` silent ticks).
 4. **Freeze Vision Tower & Multi-Modal Projector (`0.99%` Trainable Params)**:
-   - Setting `freeze_vision_tower: true` and `freeze_multi_modal_projector: true` with LoRA `r=32, α=64` (87.3M trainable / 8.85B total) prevents overfitting to MuJoCo textures and enables zero-shot visual transfer to ray-traced Isaac Sim RoboDojo (`0.73%` offline static FPR, `0.70%` closed-loop overall FPR, `100%` recall on `12 cm` physical shifts). Unfreezing the ViT inflates RoboDojo 42-task static FPR by **`5.4×`** (`0.73% → 3.95%`) and raises latency by `25%`.
+   - Setting `freeze_vision_tower: true` and `freeze_multi_modal_projector: true` with LoRA `r=32, α=64` (87.3M trainable / 8.85B total) prevents overfitting to MuJoCo textures and enables zero-shot visual transfer to ray-traced Isaac Sim RoboDojo (`0.73%` offline static FPR, `0.70%` closed-loop overall FPR, `100%` recall on `12 cm` physical shifts) and physical 6-DoF hardware (`0/90` false stops across 90 trials). Unfreezing the ViT inflates RoboDojo 42-task static FPR by **`5.4×`** (`0.73% → 3.95%`).
 5. **Multi-Rate Frequency-Aware Augmentation (`1/2/4 Hz`)**:
    - A fixed-rate `2 Hz` monitor deployed at `4 Hz` halves its physical horizon (`4 s → 2 s`), causing `3.02%` false stops and collapsing shift SR to `12.5%` (inference-only downsampling worsens FPR to `4.61%`).
-   - Randomly subsampling training clips at `1`, `2`, and `4 Hz` with explicit elapsed-time telemetry eliminates `4 Hz` false stops (`0/396 = 0.00%` FPR) and triples `4 Hz` shift recall (`25.0% → 75.0%`) and shift SR (`12.5% → 37.5%`). Note: combining multi-rate training with aggressive `2×` slow-drift oversampling degrades out-of-distribution RoboDojo static FPR (`0.73% → 3.10%`), so pure multi-rate augmentation is preferred.
+   - Randomly subsampling training clips at `1`, `2`, and `4 Hz` (`--hz-choices 1,2,4`) with explicit elapsed-time telemetry eliminates `4 Hz` false stops (`0/396 = 0.00%` FPR) and triples `4 Hz` shift SR (`12.5% → 37.5%`). Note: combining multi-rate training with aggressive `2×` slow-drift oversampling degrades out-of-distribution RoboDojo static FPR (`0.73% → 3.10%`), so pure multi-rate augmentation is preferred.
 
 ---
 
@@ -58,11 +58,11 @@ Create `./data/liverua_sft/dataset_info.json` registering `liverua_train` and `l
 }
 ```
 
-- **Strict Train/Val Split**: Tasks `t0..t7` across all 4 LIBERO suites (32 tasks) for training; `t8..t9` (8 completely held-out unseen tasks) for validation.
+- **Strict Train/Val Split**: Tasks `t0..t7` across all 4 LIBERO suites (`32` tasks) for training; `t8..t9` (`8` completely held-out unseen tasks) for validation.
 - **14-Slot Balanced Scenario Cycle**:
   - Preempt-free negatives (`6/14`): `normal_multiphase_silent` (×3), `normal_reach_silent` (×1), `human_distractor_reach` (×1), `human_distractor_carry` (×1).
   - Actionable positives (`8/14`): `sudden_shift` (×2), `moving_target` (×2, delayed start so reference frames precede drift), `goal_switch_bargein` (×2, grounded in real secondary scene objects), `human_bargein_reach` (×1), `human_bargein_carry` (×1).
-- *Note on Multi-Rate Curriculum*: `src/liverua/benches/libero/collector.py` implements the core `2 Hz` 14-slot dataset collection pipeline; the paper's `1/2/4 Hz` multi-rate ablation randomly subsamples these clips across `1/2/4 Hz` strides with elapsed-time telemetry tags during training data preparation.
+- **Multi-Rate Collection**: Pass `--hz-choices 1,2,4` to `src/liverua/benches/libero/collector.py` to generate multi-rate (`1/2/4 Hz`) training streams with explicit elapsed-time telemetry tags.
 
 ## Step 2: Train Frozen-ViT LoRA with LlamaFactory
 
@@ -70,5 +70,5 @@ Create `./data/liverua_sft/dataset_info.json` registering `liverua_train` and `l
 llamafactory-cli train configs/joyai_vl_frozen_vit_lora.yaml
 ```
 
-- **Compute**: Single NVIDIA B200 (183 GB HBM3e) finishes 3 epochs over 1,883 multi-phase clips (13,691 frames, `cutoff_len=12288`) in **~25 minutes** (`eval_loss = 0.0318` on 186 held-out unseen clips).
+- **Compute**: Single NVIDIA B200 (183 GB HBM3e) finishes 3 epochs over `1,883` multi-phase clips (`13,691` frames, `cutoff_len=12288`) in **~25 minutes** (`eval_loss = 0.0318` on `186` held-out unseen clips).
 - **Storage tip**: Stage the dataset tar into `/dev/shm` before launching training to avoid shared-filesystem random-read stalls.

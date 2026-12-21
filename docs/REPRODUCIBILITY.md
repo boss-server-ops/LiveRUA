@@ -1,25 +1,32 @@
 # Experimental Protocol, Reproducibility Notes, and Known Limitations
 
-This document records the exact evaluation splits, metric denominators, code scope, sampling variance, and known failure modes for the experiments reported in the README and paper.
+This document records the exact evaluation splits, metric denominators, multi-seed statistics, code scope, and known failure modes for all experiments reported in the README and paper.
 
 ---
 
 ## 1. Data Splits & Zero-Shot Boundaries
 
-- **Seen vs. Unseen LIBERO Split**: The multi-phase training dataset (`1,883` clips, `13,691` frames) is collected strictly from tasks `t0..t7` across all four LIBERO suites (`32` tasks). Held-out tasks `t8..t9` (`8` tasks, `186` validation clips) are excluded from training and evaluated separately (including 3-seed unseen runs).
+- **Seen vs. Unseen LIBERO Split**: The multi-phase training dataset (`1,883` clips, `13,691` frames) is collected strictly from tasks `t0..t7` across all four LIBERO suites (`32` tasks). Held-out tasks `t8..t9` (`8` tasks, `186` validation clips / `1,220` turns) are excluded from training and evaluated separately (including 3-seed 27B unseen runs and 5-seed 9B core ablations).
+- **Native 16 kHz Audio Split**: `Omni-RUA-7B-Audio-S2` trains on `6,418` audio clips and evaluates on `76` strictly unseen-speaker 16 kHz `.wav` clips.
 - **Frozen RUA Planners**: Both `Fast-RUA-9B-SFT` and `Fast-RUA-27B-RL` are served from unmodified upstream checkpoints; only the `0.99%` LoRA parameters on the `JoyAI-VL-Interaction` (8B) language backbone are fine-tuned (vision encoder and multimodal projector remain frozen).
-- **Cross-Simulator & Sim-to-Real Separation**: No RoboDojo frames, dual-arm trajectories, or physical 6-DoF tabletop manipulator frames appear in training. All RoboDojo and real-robot runs are zero-shot transfers of the LIBERO-trained LoRA monitor.
+- **Cross-Simulator & Sim-to-Real Separation**: No RoboDojo frames, dual-arm trajectories, or physical 6-DoF tabletop manipulator frames appear in training. All RoboDojo (`42` tasks / `168` episodes / `3,427` ticks) and real-robot runs (`90` trials + instrumented SSE traces) are zero-shot transfers of the LIBERO-trained LoRA monitor.
 
 ---
 
-## 2. Metric Denominators & Sampling Variance
+## 2. Metric Denominators & Multi-Seed Statistics
 
-- **Interactive FPR vs. All-Scenario FPR**:
-  - In Table 1 (`Fast-RUA-9B-SFT`, 40 tasks), the 4 interactive scenarios (`sudden_shift`, `human_bargein`, `human_distractor`, `goal_switch`) account for `0 / 1,967` clean ticks (`0.00%`); adding `static` (`0 / 425`) and `moving_target` (`0 / 463`) yields **`0 / 2,855 (0.00%)`** across all 240 episodes.
-  - In Table 2 (`Fast-RUA-27B-RL`, 40 tasks), the 5 aligned scenarios (`static` + 4 interactive) account for `0 / 2,392` on `9B-SFT` and `0 / 2,298` on `27B-RL`. Including the 6th scenario (`moving_target`, `463` ticks on 9B) gives the combined total of **`0 / 5,153 (0.00%)`**.
-- **Single-Seed Sampling Variance (`N = 40`)**:
-  - Full 40-task tables evaluate one episode per task (`seed=0`, `N=40`). Because frozen LLM/VLM planners exhibit stochastic trajectory variance (`±2–5%` on `N=40`), individual cells can fluctuate slightly around `Oracle+Sem` (for example, on `27B-RL`, `LiveRUA` scores `90.0%` vs `Oracle+Sem` `87.5%` on `static`, and `62.5%` vs `57.5%` on `sudden_shift`).
-  - Readers should focus on the relative trends across methods and the multi-seed unseen evaluation (`3` seeds × `8` unseen tasks, `N=24`), where `Oracle+Sem` (`69.6% ± 5.3%`) cleanly bounds `LiveRUA` (`66.7% ± 15.6%`).
+- **LIBERO-Live 9B (`1` seed, `N=40`/scenario)**:
+  - The 4 interactive scenarios (`sudden_shift`, `human_bargein`, `human_distractor`, `goal_switch`) account for `0 / 1,967` clean ticks (`0.00%`); adding `static` (`0 / 425`) and `moving_target` (`0 / 463`) yields **`0 / 2,855 (0.00%)`** across all `240` 9B episodes.
+- **LIBERO-Live 27B (`3` seeds `N=120`/cell on Static/Shift/Switch; `1` seed `N=40` / `879` steps on Stop/Chat)**:
+  - Matched 3-seed FPR across the `360` Static, Shift, and Switch episodes is **`0 / 4,177 (0.00%)`** for `LiveRUA` (`0 / 4,117` for `Binary-Stop+Fwd`, which incurs `40/445 = 9.0%` false stops on 1-seed Casual Chat).
+  - Adding 1-seed Stop & Chat (`879` steps) yields **`0 / 5,056`** across all `440` 27B episodes.
+  - Combining all **`680`** 9B+27B episodes yields **`0 / 7,911 (0.0% FPR)`**.
+  - On the `8` strictly unseen tasks (`3` seeds, `N=24`), `LiveRUA` hits **`66.7 ± 15.6%`** Goal Switch SR with **`0 / 828 (0.0% FPR)`**, matching `Oracle+Sem` (`66.7 ± 5.9%`).
+- **5-Seed Core Ablations (`8` Unseen LIBERO-Live Tasks × `5` Seeds = `N=40`/cell on 9B)**:
+  - `W=8 Soft-Settle` achieves `0/2,101` FPs, `60.0%` static SR, `35.0%` shift SR, `87.5%` shift recall, and `85.7%` (shift) / `78.1%` (GS) post-halt physical stability within `2.6 mm` drift.
+  - Shrinking `W=8 → W=1` cuts shift recall `-20.0 pp` ($p=0.039$) and shift SR `-15.0 pp` ($p=0.031$) with `19/1,513` FPs.
+  - Dropping `[EXEC_STATE]` cuts shift recall `-37.5 pp` (`87.5% → 50.0%`, $p=6.1\times 10^{-5}$) and shift SR to `22.5%`.
+  - Replacing 5-step soft-settle with 0-step hard-stop collapses post-halt stability to `0.0%` while remaining statistically tied on MuJoCo task success (`35.0%` shift; `42.5%` vs `37.5%` GS, $p=0.727$).
 
 ---
 
@@ -28,20 +35,20 @@ This document records the exact evaluation splits, metric denominators, code sco
 1. **Streaming Early-Preemption Trigger (`StreamingEarlyPreemptObserver`)**:
    - The released JoyAI-VL-8B LoRA checkpoint outputs `</response> <brief ack> </delegation> [PREEMPT:...] <guidance>` (response-first ordering).
    - Setting `strict_tag_only=True` restricts streaming triggers strictly to the native structural control tokens (`</delegation>` or `[PREEMPT:`) with zero lexical heuristics.
-   - Setting `strict_tag_only=False` (used in the `156.8 ms` mid-carry latency measurement, `132 ms` TTFT) additionally enables a negated-safe early lexical prefix trigger (`"stopping"`, `"aborting"`, `"halting"`, `"停止"`, `"中止"`) so soft-settle hold begins during the verbal acknowledgement before `</delegation>` arrives. This early prefix trigger is heuristic and relies on the fine-tuned model's stable output template.
+   - Setting `strict_tag_only=False` (used in the `156.8 ms` mid-carry latency measurement, `132 ms` TTFT) additionally enables a negated-safe early lexical prefix trigger (`"stopping"`, `"aborting"`, `"halting"`, `"停止"`, `"中止"`) so soft-settle hold begins during the verbal acknowledgement before `</delegation>` arrives.
 2. **All Eight `--observer-mode` Baselines in Code**:
    - `src/liverua/observer.py` and `src/liverua/benches/libero/runner.py` directly implement all eight modes: `none`, `naive_joyai`, `exec_aware`, `binary_stop`, `binary_stop_fwd`, `decoupled_vcd`, `oracle`, and `oracle_sem`.
    - Multi-rate (`1/2/4 Hz`) training collection is exposed via `--hz` / `--hz-choices` in `src/liverua/benches/libero/collector.py`, and RoboDojo `12 cm` physical shift evaluation is provided in `src/liverua/benches/robodojo/eval_shift.py`.
-   - Closed-loop LIBERO simulation depends on upstream `rua_harness` (from Fast-RUA), which is installed externally rather than vendored into this repository.
-3. **Optional `InterruptiblePlannerProxy` (`src/liverua/planner_proxy.py`)**:
-   - Provided as an optional, standalone, unit-tested OpenAI-compatible mid-decode cancellation utility; it is **not** used inside the reported LIBERO-Live, RoboDojo, or real-robot benchmark loops.
+   - Closed-loop LIBERO simulation depends on upstream `rua_harness` (from Fast-RUA), installed externally rather than vendored into this repository.
+3. **Optional Standalone Utility (`src/liverua/planner_proxy.py`)**:
+   - Provided solely as an optional, standalone, unit-tested OpenAI-compatible mid-decode cancellation utility; it is **not** active inside any reported LIBERO-Live, RoboDojo, or real-robot benchmark loop.
 4. **Real-Robot Hardware Layer (`src/liverua/real_robot/arm_adapter.py`)**:
-   - Includes both the hardware-agnostic `RobotHardwareInterface` + `ArmInterruptibleController` and a concrete `PiperHardwareInterface` wrapping the public `piper_sdk.C_PiperInterface_V2` over SocketCAN. Lab-specific task scripts (e.g. Xiangqi board calibration, coffee setup) are omitted to keep the repository hardware-clean and portable.
+   - Includes both the hardware-agnostic `RobotHardwareInterface` + `ArmInterruptibleController` and an optional `PiperHardwareInterface` wrapping public `piper_sdk` over SocketCAN. Lab-specific task scripts are omitted to keep the repository hardware-clean and portable.
 
 ---
 
 ## 4. Known Limitations
 
-- **Continuous Slow Drift (`moving_target`)**: Under `2 Hz` monitoring, gradual sub-centimeter-per-tick motion yields low single-trigger recall (`12.5%` on 9B-SFT; `0%` for `Decoupled VCD`), because continuous motion requires either higher-rate velocity tracking or reactive visual servoing rather than discrete stop-and-replan preemption.
-- **RoboDojo Base-Planner Ceiling**: The zero-shot static success rate of the frozen LIBERO-trained `Fast-RUA-9B-SFT` planner on ray-traced dual-arm RoboDojo is `11.9%` (`5/42`). RoboDojo experiments evaluate zero-shot monitor transfer (`0.70%` closed-loop FPR, `40/40` speech barge-in/chat handling, `12/12` `12 cm` shift recall at `0.00%` FPR), not RoboDojo task-solving SOTA.
-- **Discrete Stop-and-Replan Overhead**: Preempting and invoking a frozen multi-turn planner incurs `~1.5–5.0 s` of replanning time per interruption.
+- **Continuous Slow Drift (`moving_target`)**: Under `2 Hz` monitoring, gradual sub-centimeter-per-tick motion yields low single-trigger recall (`12.5%` on 9B-SFT; `0%` for `Decoupled VCD`), because continuous motion requires lightweight point tracking, optical flow, or reactive visual servoing rather than discrete stop-and-replan preemption.
+- **RoboDojo Base-Planner Ceiling**: The zero-shot static success rate of the frozen LIBERO-trained `Fast-RUA-9B-SFT` planner on ray-traced dual-arm RoboDojo is `11.9%` (`5/42`). RoboDojo experiments evaluate zero-shot monitor transfer (`0.70%` closed-loop FPR across `3,427` ticks, `40/40` speech barge-in/chat handling, `12/12` `12 cm` shift recall at `0.00%` FPR), not RoboDojo task-solving SOTA.
+- **Discrete Stop-and-Replan Overhead**: Preempting and invoking a frozen multi-turn planner incurs `~1.15–5.0 s` of replanning time per interruption.

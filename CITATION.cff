@@ -14,8 +14,8 @@ authors:
     given-names: "Yusong"
   - family-names: "Chen"
     given-names: "Xinyu"
-version: "0.2.6"
-date-released: "2026-12-18"
+version: "0.3.0"
+date-released: "2026-12-21"
 license: Apache-2.0
 keywords:
   - robot-use-agents

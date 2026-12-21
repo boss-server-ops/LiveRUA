@@ -11,7 +11,7 @@
   - **1× Fixed third-person RGB-D camera** (e.g., RealSense D435i / Orbbec) facing the tabletop — feeds the Streaming Monitor (`LiveObserver` / `StreamingEarlyPreemptObserver` @ `2 Hz`) and the Frozen RUA Planner (`SAM3` + 3D depth unprojection).
   - **1× Wrist-mounted RGB-D camera** (optional, improves precision grasping for the planner).
 - **Audio Full-Duplex (Optional)**: Streaming ASR (e.g., `Qwen3-ASR-1.7B` or Whisper → `ctrl.push_human_utterance()`) + non-blocking TTS (`tts_callback`).
-- **Compute**: Single RTX 4090 / 5090 workstation serving `JoyAI-VL-Interaction + LiveRUA-JoyAI-VL-8B-LoRA` (~18 GB VRAM) via [`configs/serve_joyai_real_robot.sh`](../configs/serve_joyai_real_robot.sh), with the Frozen RUA Planner (`Fast-RUA-27B-RL` FP8) running locally or on a LAN GPU.
+- **Compute**: Dual 32 GB GPUs (e.g., 2× RTX 5090) serving the BF16 Streaming Monitor (`23.6 GB` VRAM via [`configs/serve_joyai_real_robot.sh`](../configs/serve_joyai_real_robot.sh)) and the FP8 Frozen RUA Planner (`Fast-RUA-27B-RL`, `31.1 GB` VRAM via [`configs/serve_fastrua_27b_fp8.sh`](../configs/serve_fastrua_27b_fp8.sh)).
 
 ---
 
@@ -81,27 +81,33 @@ if result.preempted:
 
 ### Key Safety Guardrails Recommended for 6-DoF Arms
 1. **Joint-Limit & Wrist Guardrails**: Clamp wrist pitch (`J5`) and workspace bounds inside `send_waypoint()` before issuing SDK commands.
-2. **Gripper-Locked Soft Hold**: On preemption, `ArmInterruptibleController` holds the current TCP pose with `speed_scale=0.15` while preserving the active gripper state so carried objects are never dropped mid-air.
-3. **Streaming SSE Triggering**: Pair `StreamingEarlyPreemptObserver` with an `on_early_preempt` callback to initiate soft-settle deceleration during token streaming. Use `strict_tag_only=True` to trigger strictly on native `</delegation>` / `[PREEMPT:` control tags, or `strict_tag_only=False` to enable optional negated-safe early lexical-prefix triggering (`~156.8 ms`, `132 ms` TTFT on response-first checkpoints).
+2. **Gripper-Locked Soft Hold**: On preemption, `ArmInterruptibleController` holds the current TCP pose with `speed_scale=0.15` while preserving the active gripper state so carried objects are never dropped or spilled mid-air.
+3. **Streaming SSE Triggering**: Pair `StreamingEarlyPreemptObserver` with an `on_early_preempt` callback to initiate soft-settle deceleration during token streaming. Use `strict_tag_only=True` to trigger strictly on native `</delegation>` / `[PREEMPT:` control tags, or `strict_tag_only=False` to enable optional negated-safe early lexical-prefix triggering (`132 ms` TTFT, `156.8 ms` soft-settle trigger on response-first checkpoints).
 
 ---
 
-## 4. Verified Zero-Shot Real-Robot Summary (Zero Real Training Frames)
+## 4. Verified Zero-Shot Real-Robot Evaluation (Zero Real Training Frames)
 
-Running the exact same LIBERO-trained LoRA monitor (`0.99%` trainable parameters) zero-shot on a physical 6-DoF tabletop manipulator behind a 30 Hz Kalman-smoothed safety guardrail:
+Running the exact same LIBERO-trained `0.99%` Frozen-ViT LoRA monitor zero-shot on a physical 6-DoF tabletop manipulator at `30 Hz` (full HD 1× real-time demo videos on [Release `v1.0-demos`](https://github.com/boss-server-ops/LiveRUA/releases/tag/v1.0-demos)):
 
-- **Zero-Motion Shadow Check**: `0/10` (`0.0%`) static FPR (`50.0 ms` p50), `2/2` bilingual EN+ZH full-duplex chat (`0` FP), and live `[PREEMPT:human_redirect]` handoff.
-- **4 Closed-Loop Trials (`0/158 = 0.00%` clean FPR)**:
-  - **Trial 1 (`static`)**: Clean pick-and-place (`grip_med = 37.8 mm`), `0/40` FPR (`142.1 ms` p50).
-  - **Trial 2 (`chat`)**: Mid-motion Chinese remark answered in `288 ms` with zero pause, `0/38` FPR.
-  - **Trial 3 (`switch`)**: Mid-execution redirection (`1.16 s` `Fast-RUA-27B-RL` replan), `0/36` FPR.
-  - **Trial 4 (`preempt + chat`)**: Mid-air preemption (`1.15 s` replan) + mid-carry Chinese reply (`286 ms`) without stopping, `0/44` FPR.
-- **SSE First-Token Mid-Carry Stop (Scripted Trial)**: `156.8 ms` first-token preemption trigger (`132 ms` TTFT) initiating gripper-locked soft-settle hold (`0/43` FPR), followed by `1.69 s` replanning to return the held piece safely and execute the new move. Total clean ticks across all 6-DoF evaluations: **`0/211 (0.00%)`**.
+### 90-Trial Zero-Shot Evaluation (`30` Trials / Task)
+- **Tabletop Chess (voice stop + rollback)**: `30/30` interrupt success, `30/30` zero-drop soft-settle safety, `0/30` false stops.
+- **Coffee Scooping (mid-pour redirect)**: `30/30` interrupt success, `30/30` zero-spill soft-settle safety, `0/30` false stops.
+- **Block Sorting (shape→color rule switch)**: `30/30` redirect success, `0/30` false stops.
+- **Overall**: **`90/90 (100%)`** interrupt/redirect reliability, **`60/60 (100%)`** soft-settle physical safety, **`0/90 (0%)`** false stops.
 
+### Instrumented SSE Latency & Per-Tick FPR Traces
+- **Tabletop Chess (6 instrumented trials, `0/211 = 0.00%` clean FPR)**:
+  - Shadow check (`0/10` FPR, `50.0 ms`, `2/2` bilingual EN+ZH chat) + Trials 1–4 (`0/158` FPR, `286–288 ms` mid-carry ZH replies, `1.15–1.16 s` `Fast-RUA-27B-RL` replans).
+  - First-Token Mid-Carry Stop: **`132 ms` TTFT**, **`156.8 ms` soft-settle trigger** (`~6.5×` faster than full decoding, `0/43` FPR), followed by `1.69 s` rollback and replan.
+- **Coffee Scooping (instrumented mid-pour redirect)**: **`229 ms`** mid-pour soft-settle hold with zero spilled beans and **`0/34 (0.00%)`** clean FPR.
+- **Block Sorting (instrumented rule switch)**: Mid-execution shape→color switch and basket recovery completing **`6/6` grasps** at `0.00%` FPR.
 
-## Built-in PiPER 6-DoF Adapter (`PiperHardwareInterface`)
+---
 
-For 6-DoF PiPER arms over SocketCAN (`can0`), install `piper_sdk` and instantiate `PiperHardwareInterface` directly:
+## 5. Built-in SocketCAN 6-DoF Adapter (`PiperHardwareInterface`)
+
+For SocketCAN (`can0`) 6-DoF arms supported by `piper_sdk`, instantiate `PiperHardwareInterface` directly:
 
 ```python
 import numpy as np

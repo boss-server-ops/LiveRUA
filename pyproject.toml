@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "liverua"
-version = "0.2.6"
+version = "0.3.0"
 description = "Towards Real-Time, Physically Interactive Robot-Use Agents: Continuous Perception, Full-Duplex Interaction, and Interruptible Execution"
 readme = "README.md"
 license = { text = "Apache-2.0" }

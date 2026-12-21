@@ -2,6 +2,17 @@
 
 All notable changes to **LiveRUA** are documented here.
 
+## [0.3.0] - 2026-12-21
+### Added
+- **Real-Robot 1× Real-Time Demo Showcase (`assets/demos/` & GitHub Release `v1.0-demos`)**: Embedded lightweight auto-playing GIF previews (`demo1_coffee_scoop.gif`, `demo2_xiangqi_rollback.gif`, `demo3_sort_rule_switch.gif`, `demo4_first_token_stop.gif`) and overview cover banner (`overview_cover.jpg`) in `README.md` and `README_zh.md`, paired with full HD `.mp4` downloads on Release `v1.0-demos`.
+- **Decoupled vs. Unified Monitoring & Native 16 kHz Audio Benchmark (Table 2)**: Added full 11-model comparison across zero-shot VLMs (up to 32B), jointly fine-tuned unified 7B–27B models, raw 16 kHz `Omni-RUA-7B-Audio-S2` (`98.11%` acc, `0.9512` Macro-F1, `0.18%` FPR, `145.9 ms` p50), and decoupled `LiveRUA` (`87.8 ms` p50, `0.9382` Macro-F1, `0.09%` FPR, zero planner degradation).
+- **90-Trial Zero-Shot 6-DoF Real-Robot Evaluation (Table 5)**: Added 30-trial/task results across Tabletop Chess, Coffee Scooping, and Block Sorting (`90/90` interrupt/redirect, `60/60` zero-drop/zero-spill Soft-Settle safety, `0/90` false stops) alongside instrumented SSE traces (`132 ms` TTFT, `156.8 ms` Chess hold, `229 ms` Coffee mid-pour hold).
+
+### Changed
+- **Full Paper-Final Metric Alignment**: Updated `README.md`, `README_zh.md`, and all `docs/*.md` files to match final multi-seed paper results: 3-seed `Fast-RUA-27B-RL` LIBERO-Live (`54.2 ± 6.2%` Shift, `55.8 ± 3.1%` Goal Switch, `66.7 ± 15.6%` Unseen matching `Oracle+Sem` `66.7 ± 5.9%`, `0/7,911 = 0.0%` FPR across all 680 9B+27B episodes) and 5-seed core ablations (`N=40`/cell, `-37.5 pp` without `[EXEC_STATE]`, `85.7%` / `78.1%` post-halt stability within `2.6 mm` drift).
+- **Updated Publication Figures**: Synced latest vector PDFs, Draw.io sources, and PNGs (`fig0_liverua_architecture`, `fig1_method_roadmap`, `fig2_results_overview`, `fig3_robodojo_zeroshot`, `fig5_real_robot_demo`) and removed superseded `fig2_scaling_and_freq`.
+- Synced package version to `0.3.0` across `src/liverua/__init__.py`, `pyproject.toml`, and `CITATION.cff`.
+
 ## [0.2.6] - 2026-12-18
 ### Added
 - **`binary_stop_fwd` observer mode** (`src/liverua/observer.py` & `libero/runner.py`) implementing the information-parity binary stopper with raw transcript forwarding.
@@ -10,7 +21,7 @@ All notable changes to **LiveRUA** are documented here.
 
 ### Changed
 - Unified repository terminology around the **Asynchronous Three-Loop Framework**, **Streaming Monitor**, and **Frozen RUA Planner** across all docs, configs, and figures.
-- Aligned README, docs, and `CITATION.cff` with final paper results (`Oracle+Sem` monotonic upper bound, `Binary-Stop+Fwd` and `Decoupled VCD` baselines, 5 core ablations, 1/2/4 Hz multi-rate decoupling, 3-seed held-out 27B generalization, RoboDojo 12 cm physical shifts, and real-robot evaluation), added live Hugging Face LoRA link, and narrowed real-robot code to the clean hardware-agnostic 6-DoF adaptation layer.
+- Aligned README, docs, and `CITATION.cff` with paper results, added live Hugging Face LoRA link, and narrowed real-robot code to the clean hardware-agnostic 6-DoF adaptation layer.
 
 ### Fixed
 - Strictly bounded `LiveObserver` rolling visual history to `<= max_history_frames` (8) images per API request (previously could send 9).
