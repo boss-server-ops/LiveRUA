@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import random
 import tarfile
 import time
@@ -564,12 +565,26 @@ def collect_one_clip_libero(
     }
 
 
+def _positive_hz(value: str) -> float:
+    rate = float(value)
+    if not math.isfinite(rate) or rate <= 0:
+        raise argparse.ArgumentTypeError("monitor rate must be finite and positive")
+    return rate
+
+
+def _parse_hz_choices(value: str) -> list[float]:
+    return [_positive_hz(rate) for rate in value.split(",")]
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="LiveRUA Streaming Monitor multi-phase dataset collector")
     p.add_argument("--shard-id", type=int, default=0)
     p.add_argument("--num-shards", type=int, default=1)
     p.add_argument("--split", choices=["train", "val"], default="train")
     p.add_argument("--clips-per-task", type=int, default=70)
+    rates = p.add_mutually_exclusive_group()
+    rates.add_argument("--hz", type=_positive_hz, default=2.0, help="Monitor frequency in Hz (default: 2)")
+    rates.add_argument("--hz-choices", type=_parse_hz_choices, help="Sample one rate per clip, e.g. 1,2,4")
     p.add_argument("--max-tasks", type=int, default=0, help="If >0, limit task count for smoke tests")
     p.add_argument("--suites", nargs="+", default=["libero_spatial", "libero_object", "libero_goal", "libero_10"])
     p.add_argument("--out-dir", type=Path, required=True)
@@ -641,9 +656,10 @@ def main() -> int:
                     scen = SCENARIO_CYCLE[k % len(SCENARIO_CYCLE)]
                     ep_seed = (k * 11 + args.shard_id) % 50
                     clip_id = f"v25_{args.split}_s{args.shard_id:02d}_{task}_k{k:03d}_{scen}"
+                    rate = rng.choice(args.hz_choices) if args.hz_choices else args.hz
                     rec = collect_one_clip_libero(
                         sim, task, ep_seed, scen, clip_id, tar, rng,
-                        monitor_interval=max(1, int(round(20.0 / float(rng.choice([float(x) for x in args.hz_choices.split(",") if x.strip()]) if args.hz_choices else args.hz)))),
+                        monitor_interval=max(1, round(20.0 / rate)),
                         apply_dr=(args.split == "train"),
                     )
                     if rec is not None:
