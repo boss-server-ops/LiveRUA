@@ -24,6 +24,14 @@ Our controlled ablations (5-seed core ablations across `8` unseen LIBERO-Live ta
 
 ## Step 1: Collect Zero-LLM Multi-Phase Streaming Data
 
+To check the sample format without MuJoCo or `rua_harness`, run the collector in a separate output directory:
+
+```bash
+python -m liverua.benches.libero.collector --dry-run --out-dir ./data/liverua_dry_run
+```
+
+Inspect `train.json` for one synthetic example and `manifest.json` for `"num_train": 1` and `"num_val": 0`. The image paths are placeholders. The dry run does not generate frames or training shards.
+
 Collection defaults to 2 Hz (every 10 control steps). Use `--hz 4` for a fixed rate or `--hz-choices 1,2,4` to sample a rate per clip with the shard's seeded RNG.
 
 ```bash
