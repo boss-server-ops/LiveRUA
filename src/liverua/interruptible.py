@@ -195,6 +195,7 @@ def install_interruptible_arm(
                         metrics.false_preempts += 1
 
                     event_mgr.mark_observed()
+                    observer.apply_preempt_update(dec, event_mode=event_mgr.spec.mode)
                     metrics.preempt_log.append(
                         {
                             "sim_step": arm.sim.steps,

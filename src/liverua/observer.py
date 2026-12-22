@@ -176,6 +176,36 @@ class LiveObserver:
             self.history.append({"role": "user", "content": f"[PLANNER_UPDATE] {note}"})
             self._trim_history()
 
+    def apply_preempt_update(self, decision: ObserverDecision, *, event_mode: str = "") -> bool:
+        """Synchronize rolling context and active task goal after a mid-execution preemption.
+
+        Records the preemption note via ``reset_for_new_turn()`` whenever
+        ``decision.action == "PREEMPT"``. If the preemption switches the active task/goal
+        (e.g., ``human_redirect`` or ``goal_switch``), refreshes ``self.task_text`` and
+        ``self.system_message`` so the new goal persists beyond the ``W``-frame history window.
+
+        Returns ``True`` if ``self.task_text`` was updated, ``False`` otherwise.
+        """
+        if decision.action != "PREEMPT":
+            return False
+
+        detail = decision.guidance.strip() or decision.speech.strip()
+        note = f"Preempted ({decision.reason}): {detail}" if detail else f"Preempted ({decision.reason})"
+        self.reset_for_new_turn(note)
+
+        reason_l = (decision.reason or "").lower()
+        mode_l = (event_mode or "").lower()
+        is_goal_switch = (
+            "redirect" in reason_l
+            or "goal_switch" in reason_l
+            or "switch" in reason_l
+            or mode_l == "goal_switch"
+        )
+        if is_goal_switch and detail:
+            self.update_task_text(detail, clear_history=False)
+            return True
+        return False
+
     @staticmethod
     def _has_image(msg: dict[str, Any]) -> bool:
         content = msg.get("content")

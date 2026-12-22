@@ -66,6 +66,8 @@ def test_arm_soft_preempt_and_tts(monkeypatch) -> None:
     assert "mug" in res.guidance
     assert hw.held_calls == 1
     assert len(spoken) == 2
+    assert obs.task_text == "Switch to mug."
+    assert "Current task goal: Switch to mug." in obs.system_message["content"]
 
 
 def test_arm_async_monitor_does_not_block_waypoints(monkeypatch) -> None:

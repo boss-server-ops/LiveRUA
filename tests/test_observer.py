@@ -280,3 +280,65 @@ def test_streaming_strict_tag_only_disables_keyword_heuristics():
     # Structural tags trigger BOTH modes immediately
     assert obs_strict._matches_early_trigger("</response> Got it. </delegation>") is True
     assert obs_strict._matches_early_trigger("</delegation> [PREEMPT:human_redirect]") is True
+
+
+def test_apply_preempt_update_refreshes_goal_and_persists_past_window(monkeypatch) -> None:
+    import numpy as np
+
+    from liverua.observer import LiveObserver
+
+    obs = LiveObserver(mode="exec_aware", task_text="Pick up the black bowl", max_history_frames=8)
+    sent_payloads: list[list[dict]] = []
+
+    def _fake_post(msgs):
+        sent_payloads.append(msgs)
+        if len(sent_payloads) == 1:
+            return "</response> Switching now. </delegation> [PREEMPT:human_redirect] Pick up the ketchup bottle instead."
+        return "</silence>"
+
+    monkeypatch.setattr(obs, "_post_chat", _fake_post)
+    frame = np.zeros((32, 32, 3), dtype=np.uint8)
+
+    # First frame triggers a human_redirect preemption
+    dec = obs.observe(frame, 0.5, {"op": "goto", "sent": 5, "planned": 20})
+    assert dec.action == "PREEMPT"
+    updated = obs.apply_preempt_update(dec, event_mode="goal_switch")
+    assert updated is True
+    assert obs.task_text == "Pick up the ketchup bottle instead."
+    assert "Current task goal: Pick up the ketchup bottle instead." in obs.system_message["content"]
+    assert "black bowl" not in obs.system_message["content"]
+
+    # Stream 12 additional frames (> max_history_frames=8) and verify the new goal persists in system prompt
+    for step in range(1, 13):
+        d = obs.observe(frame, 0.5 + step * 0.5, {"op": "goto", "sent": step, "planned": 20})
+        assert d.action == "SILENT"
+
+    assert len(sent_payloads) == 13
+    last_sys = sent_payloads[-1][0]["content"]
+    assert "Current task goal: Pick up the ketchup bottle instead." in last_sys
+    assert "black bowl" not in last_sys
+
+
+def test_apply_preempt_update_keeps_task_on_physical_disturbance(monkeypatch) -> None:
+    import numpy as np
+
+    from liverua.observer import LiveObserver
+
+    obs = LiveObserver(mode="exec_aware", task_text="Pick up the black bowl", max_history_frames=8)
+    monkeypatch.setattr(
+        obs,
+        "_post_chat",
+        lambda _msgs: "</response> Bowl shifted. </delegation> [PREEMPT:object_moved] Re-localize black bowl and re-grasp.",
+    )
+    frame = np.zeros((32, 32, 3), dtype=np.uint8)
+    dec = obs.observe(frame, 0.5, {"op": "goto", "sent": 5, "planned": 20})
+    assert dec.action == "PREEMPT"
+
+    updated = obs.apply_preempt_update(dec, event_mode="sudden_shift")
+    assert updated is False
+    assert obs.task_text == "Pick up the black bowl"
+    assert "Current task goal: Pick up the black bowl" in obs.system_message["content"]
+    assert any(
+        isinstance(m.get("content"), str) and "[PLANNER_UPDATE]" in m["content"] and "object_moved" in m["content"]
+        for m in obs.history
+    )

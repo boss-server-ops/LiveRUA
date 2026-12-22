@@ -136,6 +136,7 @@ class ArmInterruptibleController:
                 preempt_dec: ObserverDecision | None = shared["preempt_dec"]
             if preempt_dec is not None:
                 self.hw.hold_current_pose(duration_s=self.settle_hold_s)
+                self.observer.apply_preempt_update(preempt_dec)
                 if self.tts_callback and preempt_dec.speech:
                     self.tts_callback(preempt_dec.speech)
                 return PreemptResult(
@@ -197,6 +198,7 @@ class ArmInterruptibleController:
                         preempt_dec = shared["preempt_dec"]
                     if preempt_dec is not None:
                         self.hw.hold_current_pose(duration_s=self.settle_hold_s)
+                        self.observer.apply_preempt_update(preempt_dec)
                         if self.tts_callback and preempt_dec.speech:
                             self.tts_callback(preempt_dec.speech)
                         return PreemptResult(
@@ -221,6 +223,7 @@ class ArmInterruptibleController:
             preempt_dec = shared["preempt_dec"]
         if preempt_dec is not None:
             self.hw.hold_current_pose(duration_s=self.settle_hold_s)
+            self.observer.apply_preempt_update(preempt_dec)
             if self.tts_callback and preempt_dec.speech:
                 self.tts_callback(preempt_dec.speech)
             return PreemptResult(
