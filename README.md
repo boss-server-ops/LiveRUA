@@ -6,14 +6,16 @@
 
 **English** · [**简体中文**](README_zh.md)
 
+[![arXiv](https://img.shields.io/badge/arXiv-2612.34811-b31b1b.svg)](https://arxiv.org/abs/2612.34811)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Project Page](https://img.shields.io/badge/Project%20Page-LiveRUA--Page-0f766e.svg)](https://boss-server-ops.github.io/LiveRUA-Page/)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776ab.svg)](pyproject.toml)
 [![CI](https://img.shields.io/github/actions/workflow/status/boss-server-ops/LiveRUA/ci.yml?label=CI&logo=github)](.github/workflows/ci.yml)
 [![Hugging Face Weights](https://img.shields.io/badge/HF-LoRA%20Checkpoint-ffcc00.svg?logo=huggingface)](https://huggingface.co/heart666888/LiveRUA-JoyAI-VL-8B-LoRA)
 [![Demo Videos](https://img.shields.io/badge/Demos-Full%20HD%20MP4s%20(v1.0--demos)-2ea44f.svg)](https://github.com/boss-server-ops/LiveRUA/releases/tag/v1.0-demos)
 [![Code Style: Ruff](https://img.shields.io/badge/Code%20Style-Ruff-d7ff64.svg)](pyproject.toml)
 
-[**Real-Robot Demos**](#demos) · [**Architecture**](docs/ARCHITECTURE.md) · [**Training Recipe**](docs/TRAINING.md) · [**Benchmarks**](docs/BENCHMARK.md) · [**Reproducibility**](docs/REPRODUCIBILITY.md) · [**Real-Robot Guide**](docs/REAL_ROBOT_GUIDE.md)
+[**Paper (arXiv)**](https://arxiv.org/abs/2612.34811) · [**Project Page**](https://boss-server-ops.github.io/LiveRUA-Page/) · [**Real-Robot Demos**](#demos) · [**Architecture**](docs/ARCHITECTURE.md) · [**Training Recipe**](docs/TRAINING.md) · [**Benchmarks**](docs/BENCHMARK.md) · [**Reproducibility**](docs/REPRODUCIBILITY.md) · [**Real-Robot Guide**](docs/REAL_ROBOT_GUIDE.md)
 
 </div>
 
@@ -23,28 +25,38 @@
 
 Modern **Robot-Use Agents (RUAs)** such as **Fast-RUA** and **PEAR** solve *how* a robot writes executable motion code, yet remain strictly **turn-based**: once the Frozen RUA Planner emits a motion command (`robot.goto(...)`), the arm executes blindly and deafly until the trajectory finishes. If a target object moves mid-grasp, a bystander speaks casually, or a user redirects the goal mid-motion, a turn-based RUA runs its stale plan to failure.
 
-**LiveRUA** introduces an **Asynchronous Three-Loop Framework** that turns **any unmodified turn-based RUA** into a continuously perceptive, full-duplex interactive, and safely interruptible agent with **zero retraining of the Frozen RUA Planner**:
+**LiveRUA** introduces an **asynchronous three-loop framework** pairing any frozen turn-based RUA planner with a **`0.99%` frozen-vision LoRA telemetry monitor** and a **`20–30 Hz` first-trigger soft-settle harness with variable-preserving unwind**, turning unmodified RUAs into continuously perceptive, full-duplex interactive, and safely interruptible agents with **zero planner retraining**:
 
 <p align="center">
   <img src="assets/fig0_liverua_architecture.png" alt="LiveRUA Asynchronous Three-Loop Framework" width="100%"/><br/>
-  <sub><em>Figure 1: LiveRUA overview — asynchronous three-loop framework, 40-task LIBERO-Live (3-seed 27B) &amp; 42-task RoboDojo gains, zero-shot 6-DoF real-robot deployment, and mid-execution timeline (<a href="assets/fig0_liverua_architecture.pdf">Vector PDF</a> · <a href="assets/fig0_liverua_architecture.drawio">Editable Draw.io</a>).</em></sub>
+  <sub><em>Figure 1: LiveRUA overview — (a) evaluation across LIBERO-Live, zero-shot RoboDojo, and a 6-DoF real arm; (b) asynchronous three-loop design pairing a 0.99% frozen-vision LoRA telemetry monitor with a frozen planner via a 20–30 Hz harness; (c) key scaling and zero-shot gains; (d) timeline contrasting open-loop, binary-stop, and LiveRUA preemption (<a href="assets/fig0_liverua_architecture.pdf">Vector PDF</a> · <a href="assets/fig0_liverua_architecture.drawio">Editable Draw.io</a>).</em></sub>
 </p>
 
 <p align="center">
   <img src="assets/fig1_method_roadmap.png" alt="LiveRUA Method Roadmap" width="96%"/><br/>
-  <sub><em>Figure 2: Turn-based open-loop execution vs. LiveRUA — continuous execution-grounded monitoring (0.99% Frozen-ViT LoRA), 156.8 ms first-token soft hold, and state-preserving replanning (<a href="assets/fig1_method_roadmap.pdf">Vector PDF</a> · <a href="assets/fig1_method_roadmap.drawio">Editable Draw.io</a>).</em></sub>
+  <sub><em>Figure 2: Open-loop execution vs. LiveRUA — an 8-frame frozen-ViT LoRA monitor runs asynchronously alongside the frozen planner; on the first preemption token, the harness runs a 0.2 s gripper-locked soft-settle hold, captures a fresh frame, and unwinds stale calls while keeping program variables intact (<a href="assets/fig1_method_roadmap.pdf">Vector PDF</a> · <a href="assets/fig1_method_roadmap.drawio">Editable Draw.io</a>).</em></sub>
 </p>
 
-### Core Highlights
+### Method: Decoupling vs. Unification & LiveRUA
 
-1. **Decoupled Execution-Grounded Streaming Monitor (`87.8 ms` median latency, fastest of 11 models)**: Adapts `JoyAI-VL-Interaction` (8B) via **Frozen Vision Tower + Frozen Multi-Modal Projector + LoRA (`r=32`, `0.99%` trainable parameters)** on purely simulated LIBERO multi-phase trajectories (`1,883` clips, ~25 minutes on 1 GPU). Conditioned on a rolling `W=8` frame window and `[EXEC_STATE]` kinematics telemetry, it outputs native **three-way decisions**:
-   - `</silence>` — stay silent during normal motion (**`0 / 7,911 = 0.0%` false stops** across all `680` combined 9B+27B LIBERO-Live episodes)
-   - `</response> <reply>` — **full-duplex speech** without pausing the arm (`100%` chat reply rate, `0.0%` false stops)
-   - `</response> <ack> </delegation> [PREEMPT:reason] <guidance>` — **semantic preemption** passing both *why* motion stopped and *how* the Frozen RUA Planner should replan
-   - Outperforms zero-shot VLMs up to 32B (`+68.1 pp` stop recall over zero-shot JoyAI-8B; `0.9382` Macro-F1; `0.09%` offline FPR) while avoiding the unified single-model capacity–latency–syntax conflict (7B full fine-tuning caps Python AST at `39.1%`; 27B restores `100%` AST at `2.4×` slower `332.4 ms` and `1.16%` FPR).
-2. **First-Token Soft-Settle Braking & State-Preserving Rollback**: Streams monitor tokens over Server-Sent Events (SSE) (`StreamingEarlyPreemptObserver` + `install_interruptible_arm`) and initiates a gripper-locked velocity-damped soft-settle hold (`85.7%` shift / `78.1%` goal-switch post-halt physical stability within `2.6 mm` drift vs. `0.0%` hard-stop) while speech and `<guidance>` finish decoding asynchronously, then unwinds stale calls via `CallFailed("Preempted", ...)` while preserving persistent variables. Supports `strict_tag_only=True` (structural `</delegation>` / `[PREEMPT:` tags only) or optional negated-safe early lexical triggering (`132 ms` TTFT, `156.8 ms` trigger on 6-DoF hardware).
-3. **Zero-Retrain Plug-and-Play Scaling (`9B → 27B`)**: Attaching the exact same frozen monitor to unmodified `Fast-RUA-27B-RL` across 40 LIBERO-Live tasks (`3` seeds, `N=120`/cell) lifts Target Shift to **`54.2 ± 6.2%`** (`+19.2 pp` vs Open-Loop, $p=1.9\times 10^{-4}$; `+16.7 pp` vs `Binary-Stop+Fwd`) and scales 3D Goal Switch **`3.2×`** over 9B to **`55.8 ± 3.1%`** (`+53.3 pp` vs Open-Loop, $p=1.1\times 10^{-19}$; `+17.5 pp` vs `Binary-Stop+Fwd`), matching `Oracle+Sem` (`66.7%`) on the 8 unseen tasks (`66.7 ± 15.6%`, `0/828` FPR).
-4. **Zero-Shot Cross-Embodiment & Physical Sim-to-Real Transfer**: With zero target-domain training frames, the monitor transfers zero-shot to **all `42/42` ray-traced dual-arm RoboDojo tasks** (`0.70%` FPR across `3,427` ticks, `16.1×` reduction from 5 Hz → 2 Hz; `40/40 = 100%` verbal recall; `12/12 = 100%` recall on `12 cm` physical shifts) and deploys zero-shot onto a **physical 6-DoF tabletop manipulator** (**`90/90 = 100%`** interrupt/redirect success, **`60/60 = 100%`** zero-drop / zero-spill soft-settle safety, **`0/90 = 0%`** false stops).
+1. **Why Decouple? Three Structural Tensions & Unified Single-Model Counterparts (§3.1)**:
+   - Unifying continuous perception, dialogue, and code synthesis inside one model hits three testable structural tensions: (i) *context scaling conflict* (`O(f_s t)` visual KV-cache growth vs. preserving multi-turn program memory `M`), (ii) *output-distribution conflict* (multi-line Python code on every turn vs. `>90%` silent monitoring, casual speech, and rare preemption), and (iii) *capacity–latency coupling* (24K Python coding demands 27B backbones, slowing polling and blocking perception during multi-second code generation).
+   - We test all three tensions directly by training two **unified single-model counterparts** jointly on **38,544 zero-truncation 24K trajectories** (`25,696` RUA code rollouts + `12,848` monitor clips): action-first `Unified-RUA-9B/27B` (`Fast-RUA`) and omni-first `Omni-RUA-7B` (`Qwen2.5-Omni-7B`), plus a Stage-2 raw `16 kHz` audio split (`Omni-RUA-7B-Audio-S2`: **`98.11%`** acc, **`77.7%`** stop recall, `0.9512` F1, `145.9 ms` p50, zero external ASR).
+   - **LiveRUA** resolves all three tensions with three concurrent loops: a `20–30 Hz` control harness `H`, a bounded-window `2 Hz` streaming monitor `π_fast` over `W = 8` RGB frames (constant `O(W)` KV cache), and the frozen planner `π_slow` invoked strictly on demand with full `M` intact.
+2. **Execution-Grounded `0.99%` Frozen-Vision LoRA Monitor, Tri-Mode Grammar & 14-Slot Curriculum (§3.2)**:
+   - Instantiates `π_fast` on `JoyAI-VL-Interaction` (8B; zero-shot misses `100%` of LIBERO-Live shifts and `96.8%` of 186-clip stops) via **Frozen Vision Tower + Frozen Multi-Modal Projector + LoRA (`r=32, α=64`, `87.3M / 8.85B = 0.99%` trainable parameters, `~25 min` on 1 GPU)**.
+   - Pairs each `384×384` frame with structured `[EXEC_STATE]` telemetry `s_t = (op, progress, step, tcp, holding)` and any live `[HUMAN]` utterance `u_t` (text / ASR / raw 16 kHz audio), disabling hidden CoT (`85–100 ms` silent check; **`87.8 ms`** offline p50, fastest of 11 models), to emit a native **tri-mode output grammar**:
+     - `</silence>` — stay silent during normal motion (**`0 / 7,911 = 0.0%` false stops** across all `680` combined 9B+27B LIBERO-Live episodes)
+     - `</response> <reply>` — **full-duplex speech** without pausing motion (`100%` chat reply rate, `0.0%` false stops)
+     - `</response> <ack> </delegation> [PREEMPT:reason] <guidance>` — **semantic preemption** with one-sentence replanning steering
+   - Fixes reach-only `21.4%` (`6/28`) static FPR via a balanced **14-slot multi-phase curriculum** (`6` preempt-free negative slots over full pick–lift–carry–place cycles + chatter paired with `8` positive slots across `1,883` clips from 32 LIBERO training tasks).
+3. **Three Cross-Architecture Principles for Streaming Robot Monitors (§3.2)**:
+   - *Ego-Motion Disentanglement*: active arm motion overwhelms raw pixel diffs (training F1 = `0.104`); conditioning on `[EXEC_STATE]` telemetry helps distinguish self-motion from external disturbances (`+37.5 pp` 5-seed unseen shift recall, `50.0% → 87.5%`).
+   - *Frequency–Window Coupling Law*: a fixed `W`-frame window spans `W / f_s` seconds, pushing 4–5 Hz motion OOD; multi-rate `1/2/4 Hz` training with elapsed-time tags eliminates 4 Hz false stops (**`0 / 396 = 0.00%`**).
+   - *Frozen-ViT Cross-Embodiment Stability*: freezing the vision tower and projector cuts zero-shot RoboDojo static FPR by **`5.4×`** (`3.95% → 0.73%`) and single-model `Omni-RUA` FPR by **`4×`** (`0.36% → 0.09%`).
+4. **20–30 Hz First-Trigger Soft-Settle Harness, Zero-Retrain Scaling & Zero-Shot Transfer (§3.3)**:
+   - Streams `π_fast` tokens over SSE (`StreamingEarlyPreemptObserver` + `install_interruptible_arm`): on the first preemption trigger (`T_trigger = 156.8–229 ms`, `132 ms` TTFT on Chess, `~6.5×` faster than full-sentence decode), `H` discards queued waypoints, locks gripper width, and runs a 5-step (`~200 ms / 0.2 s`) velocity-damped soft-settle hold (`0.0% → 85.7%` shift / `78.1%` goal-switch post-halt stability within `2.6 mm` drift) under transparent budget `T_stop = T_poll + T_trigger + T_settle`, followed by post-settle frame `o_t` and `PreemptError(g_prev)` variable-preserving unwind.
+   - Scales zero-retraining 9B→27B across 40 LIBERO-Live tasks (`3` seeds, `N=120`) to **`54.2 ± 6.2%`** shift and **`55.8 ± 3.1%`** 3D goal-switch (`+17.5 pp` vs `Binary-Stop+Fwd`), transfers zero-shot to **42 RoboDojo tasks** (`0.70%` FPR across `3,427` ticks), and hits **`90/90 (100%)`** interrupt success, **`60/60 (100%)`** zero-drop/zero-spill safety, and **`0/90 (0.0%)`** false stops on physical 6-DoF hardware.
 
 ---
 
@@ -66,7 +78,7 @@ All physical 6-DoF tabletop demonstrations below run **1× real-time** with **ze
     <td align="center" width="33%">
       <img src="assets/demos/demo1_coffee_scoop.gif" alt="Demo 1: Coffee Scooping Mid-Pour Redirect" width="100%"/><br/>
       <strong>1. Coffee Scooping</strong><br/>
-      <sub>Mid-pour halt in <code>229 ms</code> with <strong>zero spilled beans</strong> &amp; <code>0/34</code> FPR (<code>30/30</code> trials).</sub><br/>
+      <sub>Triggers 0.2 s soft-settle in <code>229 ms</code> mid-pour with <strong>zero spilled beans</strong> &amp; <code>0/34</code> FPR (<code>30/30</code> trials).</sub><br/>
       <a href="https://github.com/boss-server-ops/LiveRUA/releases/download/v1.0-demos/demo1_coffee_scoop.mp4">▶ Full HD MP4 (8.1 MB)</a>
     </td>
     <td align="center" width="33%">
@@ -106,7 +118,7 @@ Evaluated on the 186-clip (`1,220`-turn) held-out monitoring benchmark, `64` hel
 | **`Omni-RUA-7B-Audio-S2`** | **Unified (`RGB + Raw 16 kHz`)** | `98.11%` | `0.9512` | **`1.0000`** | `97.3 / 77.7%` | `0.18%` (`2/1,126`) | `145.9 ms` | `95.8%†` / `39.6%†` |
 | **`LiveRUA (JoyAI-8B, 0.99% LoRA)`** | **Decoupled (`RGB + Text`, Ours)** | `97.70%` | `0.9382` | **`1.0000`** | `98.5 / 71.3%` | `0.09%` (`1/1,126`) | **`87.8 ms`** | **Frozen Planner** |
 
-> `N/A (no planner)`: standalone zero-shot VLM baselines are not trained to emit RUA action code. `*Qwen3-VL-32B-Instruct` exhibits heavy tail latency (`p90 = 2.48 s`). `†`Measured on `48/64` completed runs; `Omni-RUA-7B-Audio-S2` achieves `98.11%` acc / `0.9512` Macro-F1 / `0.18%` FPR directly from raw 16 kHz `.wav` audio + RGB with **zero external ASR**. Across `132` closed-loop runs on `1× RTX 5090`, unified 7B–9B models held `0/1,109` (`0.00%`) FPR (`135–198 ms`) with `87.5%` shift and `100%` switch recall, but collapsed to `37.5%` static and `0.0%` switch completion without replanning data—whereas decoupled **`LiveRUA`** hits the fastest latency of all 11 models (`87.8 ms`) with **zero planner degradation**.
+> `N/A (no planner)`: standalone zero-shot VLM baselines are not trained to emit RUA action code. `*Qwen3-VL-32B-Instruct` exhibits heavy tail latency (`p90 = 2.48 s`). `†`Measured on `48/64` completed runs; offline `Omni-RUA-7B-Audio-S2` reaches `98.11%` acc / `77.7%` stop recall / `0.9512` Macro-F1 / `0.18%` FPR directly from unseen-speaker raw 16 kHz `.wav` audio + RGB with **zero external ASR** (hardware runs use ASR). Over `132` closed-loop runs on 8 tasks (`4` seen, `4` unseen) on `1× RTX 5090`, three unified 7B–9B checkpoints held `0/1,109 (0.00%)` FPR (`135–198 ms`) with `91.7%` aggregate switch recall (`Omni-RUA-7B` Ep 1: `87.5%` shift, `100%` switch), yet stalled at `37.5%` static and `0.0%` switch completion without replanning data—whereas decoupled **`LiveRUA`** achieves the fastest latency of all 11 models (`87.8 ms`) with **zero planner degradation**.
 
 ---
 
@@ -139,7 +151,7 @@ Evaluated across **all 40 tasks spanning all four LIBERO suites** (`Spatial`, `O
 | **`LiveRUA (27B, Ours)`** | **`88.3 ± 2.4%`** | **`54.2 ± 6.2%`** (**`90.0%`**) | **`100.0%`** (**`0.0%`**) | **`1.00`** (**`0.0%`**) | **`55.8 ± 3.1%`** (**`100.0%`**) | **`0.0%‡` (`0/4,177`)** | `113.5 ms` |
 | *`Oracle+Sem (27B, Upper)`* | *`87.5 ± 0.0%`* | *`60.0 ± 5.4%` (`100.0%`)* | *`100.0%` (`0.0%`)* | *`1.00` (`0.0%`)* | *`64.2 ± 2.4%` (`100.0%`)* | *`0.0%` (GT)* | *`0.0 ms`* |
 
-> `*`On one long-horizon task, the switched goal overlaps the original target zone so open-loop passes without replanning. `N/A (no event)` / `N/A (not run)`: ground-truth `Oracle+Sem` fires zero triggers on unperturbed static rollouts, and 9B `Binary-Stop+Fwd` was evaluated on the 4 interactive tracks; `N/A (not logged)`: 27B `Binary-Stop+Fwd` shares the same 8B LoRA monitor backend (`~113.5 ms`). `†`1-seed Casual Chat incurs `40/445` (`9.0%`) false stops for `Binary-Stop+Fwd`. `‡`Matched 3-seed FPR across the 360 Static, Shift, and Switch episodes (`0/4,177` for LiveRUA); including 1-seed Stop & Chat yields **`0/5,056` on 27B**, and combining all 680 9B+27B episodes (`240` on 9B with `0/2,855` + `440` on 27B with `0/5,056`) yields **`0 / 7,911 (0.0% FPR)`**. On 9B, LiveRUA (`17.5%` overall, `37.5%` unseen) beats `Stop-Only Oracle` (`5.0%`) by `3.5×`; on 27B, LiveRUA gains `+19.2 pp` on Target Shift ($p=1.9\times 10^{-4}$ vs Open-Loop; `+16.7 pp` vs Binary-Stop+Fwd, $p=8.2\times 10^{-4}$) and `+53.3 pp` on Goal Switch ($p=1.1\times 10^{-19}$ vs Open-Loop; `+17.5 pp` vs Binary-Stop+Fwd, $p=1.9\times 10^{-4}$).
+> `*`On one long-horizon task, the switched goal overlaps the original target zone so open-loop passes without replanning (excluding this task, 39-task 27B Goal Switch stays at `54.7%` vs `0.0%` Open-Loop and `37.6%` Binary-Stop+Fwd). `N/A (no event)` / `N/A (not run)`: ground-truth `Oracle+Sem` fires zero triggers on unperturbed static rollouts, and 9B `Binary-Stop+Fwd` was evaluated on the 4 interactive tracks; `N/A (not logged)`: 27B `Binary-Stop+Fwd` shares the same 8B LoRA monitor backend (`~113.5 ms`). `†`1-seed Casual Chat incurs `40/445` (`9.0%`) false stops for `Binary-Stop+Fwd` (bare `Binary-Stop` on 9B scores `0.0%` goal switch with `7.3%` chat FPR, `35/479` chat steps). `‡`Matched 3-seed FPR across the 360 Static, Shift, and Switch episodes (`0/4,177` for LiveRUA); including 1-seed Stop & Chat yields **`0/5,056` on 27B**, and combining all 680 9B+27B episodes (`240` on 9B with `0/2,855` + `440` on 27B with `0/5,056`) yields **`0 / 7,911 (0.0% FPR)`**. On 9B, LiveRUA (`17.5%` overall, `37.5%` unseen) beats `Stop-Only Oracle` (`5.0%`) by `3.5×`; on 27B, all four 40-task dynamic gains pass exact paired McNemar tests at $p < 10^{-3}$: Target Shift `+19.2 pp` vs Open-Loop ($p=1.9\times 10^{-4}$) and `+16.7 pp` vs Binary-Stop+Fwd ($p=8.2\times 10^{-4}$; seen `55/96` vs `35/96`, unseen planner-bounded `10/24` vs `10/24`), and Goal Switch `+53.3 pp` vs Open-Loop ($p=1.1\times 10^{-19}$) and `+17.5 pp` vs Binary-Stop+Fwd ($p=1.9\times 10^{-4}$).
 
 #### C. Strictly Held-Out 8 Unseen Tasks × 3 Seeds (`Fast-RUA-27B-RL`, `N = 24` / Method, `0/828` FPR)
 
@@ -162,7 +174,7 @@ Evaluated across **all 40 tasks spanning all four LIBERO suites** (`Spatial`, `O
 | Window | `W = 4` | `52.5% / 0.00%` | `30.0%` | `90.0%` | `0.00%` | `0/1,548` false stops, `106.2 ms` p50 |
 | **Window + Braking** | **`W = 8` Soft-Settle (Ours)** | **`60.0% / 0.00%`** | **`35.0%`** | **`87.5%`** | **`0.00%`** | **`0/2,101` FPs; `85.7%` (shift) / `78.1%` (GS) stable (`2.6 mm` drift); `37.5%` GS** |
 | Telemetry | `w/o [EXEC_STATE]` | `52.5% / 0.00%` | `22.5%` | **`50.0%`** | `0.00%` | **Shift recall drops `-37.5 pp`** (`87.5% → 50.0%`, $p=6.1\times 10^{-5}$) |
-| Braking | `Hard-Stop (0-step)` | `N/A (no halt)` | `35.0%` | `90.0%` | `0.00%` | **`0.0%` post-halt stability** (`42.5%` GS, $p=0.727$ vs Ours) |
+| Braking | `Hard-Stop (0-step)` | `N/A (no halt)` | `35.0%` | `90.0%` | `0.00%` | **`0.0%` post-halt stability**, `42.5%` GS (no significant difference, n.s., $p=0.727$) |
 
 > `N/A (no halt)`: unperturbed static rollouts trigger zero preemptions (`0.00%` FPR), so braking mode is never invoked during `static` episodes.
 
@@ -209,25 +221,25 @@ Deployed onto a physical **6-DoF tabletop manipulator** at `30 Hz` (`23.6 GB` BF
 
 #### 90-Trial Zero-Shot Physical Evaluation (`30` Trials / Task)
 
-| Zero-Shot Real-Robot Task (Live Event) | Interrupt / Redirect Success | Soft-Settle Safety | False Stops |
+| Zero-Shot Real-Robot Task (Live Event) | Interrupt / Redirect Success | Soft-Settle Safety | Trial FP |
 |---|---:|---:|---:|
 | **Tabletop Chess** (mid-carry voice stop + rollback) | **`30/30`** | **`30/30`** (no drop) | **`0/30`** |
 | **Coffee Scooping** (mid-pour redirect) | **`30/30`** | **`30/30`** (no spill) | **`0/30`** |
 | **Block Sorting** (mid-execution shape→color rule switch) | **`30/30`** | `N/A (empty-arm)` | **`0/30`** |
-| **Overall (90 Trials, Zero Real Training Frames)** | **`90/90 (100%)`** | **`60/60 (100%)`** | **`0/90 (0%)`** |
+| **Overall (90 Trials, Zero Real Training Frames)** | **`90/90 (100%)`** | **`60/60 (100%)`** | **`0/90 (0.0%)`** |
 
-> `N/A (empty-arm)`: mid-air drop/spill soft-settle check does not apply when the rule switch triggers during empty-arm motion.
+> `N/A (empty-arm)`: mid-air drop/spill soft-settle check does not apply when the rule switch triggers during empty-arm motion. `Trial FP` counts per-trial false stops across the 90 preemption-and-braking trials; instrumented SSE runs below verify `0.00%` per-tick FPR (`0/211`, `0/34`) and `156.8–229 ms` preemption trigger latency before `~200 ms` (`0.2 s`) soft-settle braking (`≈357–429 ms` trigger-plus-settle).
 
 #### Instrumented SSE Latency & Per-Tick FPR Breakdown
 
-| Instrumented Hardware Run | Live Scenario | Verified Physical Outcome | Clean FPR (Ticks) | Latency |
+| Instrumented Hardware Run | Live Scenario | Verified Physical Outcome | Clean FPR (Ticks) | Preempt / Monitor Timing |
 |---|---|---|---:|---:|
 | **Tabletop Chess — Shadow + Trials 1–4** | Static, bilingual chat, redirect, mid-air preempt + chat | `2/2` bilingual chat, `286–288 ms` mid-carry ZH replies, `1.15–1.16 s` replans | **`0.00%` (`0/168`)** | `50.0–144.4 ms` monitor |
-| **Tabletop Chess — First-Token Stop** | Mid-carry voice stop | `0.2 s` gripper-locked soft-settle hold, safe return, replan | **`0.00%` (`0/43`)** | **`132 ms` TTFT / `156.8 ms` hold** (`1.69 s` rollback) |
-| **Coffee Scooping — Mid-Pour Redirect** | Mid-pour verbal redirection | Smooth soft-settle stop with **zero spilled beans** | **`0.00%` (`0/34`)** | **`229 ms` mid-pour hold** |
+| **Tabletop Chess — First-Trigger Stop** | Mid-carry voice stop | Triggers `0.2 s` gripper-locked soft-settle, safe return, replan | **`0.00%` (`0/43`)** | **`156.8 ms` trigger (`132 ms` TTFT)** / `1.69 s` rollback |
+| **Coffee Scooping — Mid-Pour Redirect** | Mid-pour verbal redirection | Triggers `0.2 s` soft-settle with **zero spilled beans** | **`0.00%` (`0/34`)** | **`229 ms` mid-pour trigger** |
 | **Block Sorting — Rule Switch** | Live shape→color switch | Basket recovery & **`6/6` grasps** | **`0.00%`** | Full-duplex `2 Hz` loop |
 
-> Across the 6 instrumented Tabletop Chess runs, clean per-tick FPR is **`0/211 (0.00%)`** (`0/10` shadow + `0/158` Trials 1–4 + `0/43` first-token stop), with `156.8 ms` first-token soft-settle triggering `~6.5×` faster than full response decoding.
+> Across the 6 instrumented Tabletop Chess runs, clean per-tick FPR is **`0/211 (0.00%)`** (`0/10` shadow + `0/158` Trials 1–4 + `0/43` first-trigger stop); `156.8 ms` measures `T_trigger` to braking dispatch (`~6.5×` faster than full decoding) before the `0.2 s` soft-settle hold.
 
 ---
 
@@ -295,7 +307,7 @@ LiveRUA/
 │   │   └── robodojo/                # Offline stream eval, closed-loop Isaac Sim hook & 12 cm shift eval
 │   └── real_robot/
 │       └── arm_adapter.py           # Non-blocking async 6-DoF hardware adaptation layer
-└── tests/                           # Fast CPU pytest suite (35 unit tests)
+└── tests/                           # Fast CPU pytest suite (41 unit tests)
 ```
 
 > **Code-Scope Transparency**:
@@ -307,10 +319,11 @@ LiveRUA/
 
 ## Honest Limitations & Audit
 
-Split definitions, multi-seed statistics, and known failure modes are documented in [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md). Key disclosed boundaries:
-1. **Slow Continuous Object Drift (`0.045–0.08 m/s`)**: Discrete `384×384` RGB polling under arm ego-motion yields only `12.5%` and `0.0%` recall even with multi-rate training; conditioning the Streaming Monitor on lightweight point tracks or optical flow is a direct remedy.
-2. **Multi-Rate vs. Drift Oversampling Tradeoff**: Pure `1/2/4 Hz` multi-rate training removes `4 Hz` false stops cleanly (`0/396 = 0.00%` FPR), whereas pairing it with aggressive `2×` slow-drift oversampling degrades out-of-distribution RoboDojo static FPR (`0.73% → 3.10%`).
-3. **Frozen Planner Ceiling & Hardware Guardrails**: Recovery remains bounded by the frozen planner's spatial reasoning capacity, and sub-200 ms physical triggers depend on damped, joint-clamped low-level guardrails.
+Split definitions, multi-seed statistics, and known failure modes are documented in [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md). Four disclosed boundaries from the paper:
+1. **Slow Continuous Object Drift (`0.045–0.08 m/s`)**: Discrete `384×384` RGB polling under arm ego-motion yields only `12.5%` and `0.0%` recall, and pairing multi-rate training with `2×` slow-drift oversampling degrades out-of-distribution RoboDojo static FPR (`0.73% → 3.10%`).
+2. **Unified Replanning Gap**: Tested unified 7B–9B models hold `0.00%` closed-loop FPR and `98.11%` offline 16 kHz audio accuracy yet drop to `0.0%` goal-switch completion without post-preemption replanning data.
+3. **Evaluation Scope**: RoboDojo zero-shot base planner success is `9.5–11.9%`, 90-trial 6-DoF counts measure preemption and braking reliability rather than full replanning completion, and randomized disturbance timing without step-progress telemetry remains future work to isolate pure kinematics.
+4. **Serving Footprint & Hardware Guardrails**: Recovery remains planner-bounded, 27B deployment uses dual 32 GB GPUs (`23.6 GB` BF16 monitor + `31.1 GB` FP8 planner), and `156.8–229 ms` triggers plus `0.2 s` soft-settle braking depend on joint-limit guardrails.
 
 ---
 
@@ -320,10 +333,13 @@ If you find **LiveRUA** useful in your research, please cite:
 
 ```bibtex
 @misc{zhu2026liverua,
-  title  = {LiveRUA: Towards Real-Time, Physically Interactive Robot-Use Agents},
-  author = {Zhu, Yixiang and Xu, Chenxi and Xu, Jiangtao and Hu, Yusong and Chen, Xinyu},
-  year   = {2026},
-  url    = {https://github.com/boss-server-ops/LiveRUA}
+  title         = {LiveRUA: Towards Real-Time, Physically Interactive Robot-Use Agents},
+  author        = {Zhu, Yixiang and Xu, Chenxi and Xu, Jiangtao and Hu, Yusong and Chen, Xinyu},
+  year          = {2026},
+  eprint        = {2612.34811},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.RO},
+  url           = {https://arxiv.org/abs/2612.34811}
 }
 ```
 

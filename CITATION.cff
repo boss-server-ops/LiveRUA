@@ -16,6 +16,12 @@ authors:
     given-names: "Xinyu"
 version: "0.3.0"
 date-released: "2026-12-21"
+url: "https://arxiv.org/abs/2612.34811"
+repository-code: "https://github.com/boss-server-ops/LiveRUA"
+identifiers:
+  - type: url
+    value: "https://arxiv.org/abs/2612.34811"
+    description: "arXiv preprint 2612.34811"
 license: Apache-2.0
 keywords:
   - robot-use-agents

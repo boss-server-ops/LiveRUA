@@ -99,8 +99,8 @@ Running the exact same LIBERO-trained `0.99%` Frozen-ViT LoRA monitor zero-shot 
 ### Instrumented SSE Latency & Per-Tick FPR Traces
 - **Tabletop Chess (6 instrumented trials, `0/211 = 0.00%` clean FPR)**:
   - Shadow check (`0/10` FPR, `50.0 ms`, `2/2` bilingual EN+ZH chat) + Trials 1–4 (`0/158` FPR, `286–288 ms` mid-carry ZH replies, `1.15–1.16 s` `Fast-RUA-27B-RL` replans).
-  - First-Token Mid-Carry Stop: **`132 ms` TTFT**, **`156.8 ms` soft-settle trigger** (`~6.5×` faster than full decoding, `0/43` FPR), followed by `1.69 s` rollback and replan.
-- **Coffee Scooping (instrumented mid-pour redirect)**: **`229 ms`** mid-pour soft-settle hold with zero spilled beans and **`0/34 (0.00%)`** clean FPR.
+  - First-Trigger Mid-Carry Stop: **`156.8 ms` preemption trigger (`132 ms` TTFT)** before `~200 ms` (`0.2 s`) soft-settle braking (`~6.5×` faster than full decoding, `0/43` FPR), followed by `1.69 s` rollback and replan.
+- **Coffee Scooping (instrumented mid-pour redirect)**: **`229 ms` mid-pour preemption trigger** before `~200 ms` soft-settle braking with zero spilled beans and **`0/34 (0.00%)`** clean FPR.
 - **Block Sorting (instrumented rule switch)**: Mid-execution shape→color switch and basket recovery completing **`6/6` grasps** at `0.00%` FPR.
 
 ---

@@ -26,7 +26,7 @@ This document records the exact evaluation splits, metric denominators, multi-se
   - `W=8 Soft-Settle` achieves `0/2,101` FPs, `60.0%` static SR, `35.0%` shift SR, `87.5%` shift recall, and `85.7%` (shift) / `78.1%` (GS) post-halt physical stability within `2.6 mm` drift.
   - Shrinking `W=8 → W=1` cuts shift recall `-20.0 pp` ($p=0.039$) and shift SR `-15.0 pp` ($p=0.031$) with `19/1,513` FPs.
   - Dropping `[EXEC_STATE]` cuts shift recall `-37.5 pp` (`87.5% → 50.0%`, $p=6.1\times 10^{-5}$) and shift SR to `22.5%`.
-  - Replacing 5-step soft-settle with 0-step hard-stop collapses post-halt stability to `0.0%` while remaining statistically tied on MuJoCo task success (`35.0%` shift; `42.5%` vs `37.5%` GS, $p=0.727$).
+  - Replacing 5-step soft-settle with 0-step hard-stop collapses post-halt stability to `0.0%` while showing no significant difference on MuJoCo task success (`35.0%` shift; `42.5%` vs `37.5%` GS, n.s., $p=0.727$).
 
 ---
 
@@ -49,6 +49,7 @@ This document records the exact evaluation splits, metric denominators, multi-se
 
 ## 4. Known Limitations
 
-- **Continuous Slow Drift (`moving_target`)**: Under `2 Hz` monitoring, gradual sub-centimeter-per-tick motion yields low single-trigger recall (`12.5%` on 9B-SFT; `0%` for `Decoupled VCD`), because continuous motion requires lightweight point tracking, optical flow, or reactive visual servoing rather than discrete stop-and-replan preemption.
-- **RoboDojo Base-Planner Ceiling**: The zero-shot static success rate of the frozen LIBERO-trained `Fast-RUA-9B-SFT` planner on ray-traced dual-arm RoboDojo is `11.9%` (`5/42`). RoboDojo experiments evaluate zero-shot monitor transfer (`0.70%` closed-loop FPR across `3,427` ticks, `40/40` speech barge-in/chat handling, `12/12` `12 cm` shift recall at `0.00%` FPR), not RoboDojo task-solving SOTA.
-- **Discrete Stop-and-Replan Overhead**: Preempting and invoking a frozen multi-turn planner incurs `~1.15–5.0 s` of replanning time per interruption.
+- **Continuous Slow Drift (`moving_target`)**: Under `2 Hz` monitoring, gradual `0.045–0.08 m/s` drift yields low single-trigger recall (`12.5%` and `0.0%`), and `2×` slow-drift oversampling degrades RoboDojo static FPR (`0.73% → 3.10%`); lightweight point tracking or optical flow is a direct remedy.
+- **Unified Replanning Gap**: Tested unified 7B–9B models hold `0.00%` closed-loop FPR (`0/1,109`) and `98.11%` offline 16 kHz audio accuracy (`77.7%` stop recall) yet `0.0%` goal-switch completion without post-preemption replanning data.
+- **Evaluation Scope**: Zero-shot RoboDojo base-planner static success is `9.5–11.9%` (`5/42`); 90-trial 6-DoF real-robot counts (`90/90` interrupt, `60/60` soft-settle, `0/90` trial FP) measure preemption and braking reliability rather than full replanning completion; randomized disturbance timing without step-progress telemetry remains to isolate pure kinematics.
+- **Serving Footprint & Hardware Guardrails**: Recovery remains planner-bounded, 27B deployment uses dual 32 GB GPUs (`23.6 GB` BF16 monitor + `31.1 GB` FP8 planner), and `156.8–229 ms` preemption triggers plus `~200 ms` (`0.2 s`) soft-settle braking require hardware joint limits and collision envelopes.
