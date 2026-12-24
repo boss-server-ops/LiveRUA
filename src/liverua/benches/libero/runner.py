@@ -119,7 +119,8 @@ def main() -> None:
 
             res = captured.get("res") or {}
             if res.get("preempted") and not dry_run:
-                sent = int(res.get("steps", 0))
+                # The total includes hold steps taken after the path was interrupted.
+                sent = int(res.get("steps", 0)) - int(res.get("settled", 0))
                 planned = int(res.get("planned_steps", max(1, sent)))
                 pct = 100.0 * sent / max(1, planned)
                 reason = res.get("preempt_reason", "dynamic_change")
